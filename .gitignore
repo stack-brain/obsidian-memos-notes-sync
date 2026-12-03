@@ -1,0 +1,32 @@
+# vscode
+.vscode
+.codex
+.claude
+
+# Intellij
+*.iml
+.idea
+
+# npm
+node_modules
+.npm-cache/
+.acl-recovery/
+*.env
+
+
+# Don't include the compiled main.js file in the repo.
+# They should be uploaded to GitHub releases instead.
+main.js
+main.css
+
+# Exclude sourcemaps
+*.map
+
+# obsidian
+data.json
+.hotreload
+
+# Exclude macOS
+.DS_Store
+
+tmp/

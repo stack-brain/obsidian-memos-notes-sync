@@ -1,0 +1,25 @@
+{
+  "name": "obsidian-memos-sync",
+  "version": "1.0.0",
+  "description": "Obsidian Sync Memos (supports latest /api/memos & legacy /api/v1) to Obsidian with non-destructive partial updates and attachment auto-download.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "memos",
+    "sync"
+  ],
+  "author": "stack-brain",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "esbuild": "0.20.1",
+    "obsidian": "latest",
+    "tslib": "2.6.2",
+    "typescript": "5.3.3"
+  }
+}
