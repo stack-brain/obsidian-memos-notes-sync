@@ -1,7 +1,7 @@
 import {
   App, Plugin, PluginSettingTab, Setting, Notice, Modal,
   requestUrl, normalizePath, TFolder, TFile, AbstractInputSuggest,
-  getLanguage, MarkdownView
+  getLanguage, MarkdownView, SettingDefinitionItem
 } from 'obsidian';
 
 // ---------------------------------------------------------------------------
@@ -15,6 +15,12 @@ const DEFAULT_END_MARKER = 'MEMOS-SYNC-END';
 // them can still be recognised/migrated.
 const LEGACY_START_MARKER = 'MEMOS-SYNC-START';
 const LEGACY_END_MARKER = 'MEMOS-SYNC-END';
+
+/** Thrown when the Memos server rejects the access token (HTTP 401/403). */
+class MemosAuthError extends Error {
+  status: number;
+  constructor(status: number) { super('Memos auth failed: ' + status); this.status = status; this.name = 'MemosAuthError'; }
+}
 
 type Lang = 'zh' | 'en';
 
@@ -113,6 +119,9 @@ interface I18n {
   noticeSyncFailed: (e: string) => string;
   noticePulling: (name: string) => string;
   noticePullNoMemos: (name: string) => string;
+  noticeNoServerMemos: string;
+  noticeMissingConfig: string;
+  noticeAuthFailed: (status: number) => string;
   noticePulled: (n: number, name: string) => string;
   noticePullFailed: (e: string) => string;
   noticeNoBlock: string;
@@ -198,6 +207,9 @@ const EN: I18n = {
   noticeSyncFailed: (e) => `Memos sync failed: ${e}`,
   noticePulling: (name) => `Pulling ${name}...`,
   noticePullNoMemos: (name) => `No Memos found for ${name} (with current folder format).`,
+  noticeNoServerMemos: 'The server returned 0 Memos: either the account has no Memos, or the access token is invalid.',
+  noticeMissingConfig: 'Please set your Memos server URL and Access token in the plugin settings first.',
+  noticeAuthFailed: (status) => `Authentication failed (HTTP ${status}). The Access token is invalid, expired, or lacks permission — please check "Access token" in the plugin settings.`,
   noticePulled: (n, name) => `Pulled ${n} day(s) into ${name}.`,
   noticePullFailed: (e) => `Pull failed: ${e}`,
   noticeNoBlock: 'No sync block found in this file.',
@@ -281,6 +293,9 @@ const ZH: I18n = {
   noticeSyncFailed: (e) => `Memos 同步失败：${e}`,
   noticePulling: (name) => `正在拉取 ${name}…`,
   noticePullNoMemos: (name) => `未找到 ${name} 对应的 Memos（按当前目录格式）。`,
+  noticeNoServerMemos: '服务器返回 0 条 Memos：可能账号里没有 Memo，也可能访问令牌无效。',
+  noticeMissingConfig: '请先在插件设置中填写 Memos 服务器地址与访问令牌。',
+  noticeAuthFailed: (status) => `鉴权失败（HTTP ${status}）。访问令牌无效、已过期或无权限——请检查插件设置中的「访问令牌」。`,
   noticePulled: (n, name) => `已拉取 ${n} 天内容到 ${name}。`,
   noticePullFailed: (e) => `拉取失败：${e}`,
   noticeNoBlock: '该文件中未找到同步区块。',
@@ -417,7 +432,7 @@ function formatDateTemplate(template: string, dt: Date): string {
 }
 
 // ---------------------------------------------------------------------------
-// Folder suggester
+// Folder suggester (used by the legacy display() settings path, < 1.13.0).
 // ---------------------------------------------------------------------------
 
 class FolderSuggest extends AbstractInputSuggest<TFolder> {
@@ -571,7 +586,7 @@ export default class MemosSyncPlugin extends Plugin {
 
     this.addSettingTab(new MemosSyncSettingTab(this.app, this));
 
-    if (this.settings.syncOnStartup && this.settings.primaryUrl && this.settings.accessToken) {
+    if (this.settings.syncOnStartup && this.settings.primaryUrl && this.getAccessToken()) {
       window.setTimeout(() => { void this.syncMemos(false); }, 4000);
     }
     this.setupAutoSyncInterval();
@@ -626,6 +641,30 @@ export default class MemosSyncPlugin extends Plugin {
   get startTag(): string { return buildStartTag(this.settings.startMarker || DEFAULT_START_MARKER); }
   get endTag(): string { return buildEndTag(this.settings.endMarker || DEFAULT_END_MARKER); }
 
+  /**
+   * Resolve the real access token.
+   * - Obsidian 1.11.4+ stores secrets in app.secretStorage (keychain). When the
+   *   settings value is a keychain id, the real token comes from getSecret().
+   * - Older installs stored the plaintext token directly in settings; if the
+   *   keychain has no entry for the stored value we treat it as the raw token.
+   */
+  getAccessToken(): string {
+    const stored = (this.settings.accessToken || '').trim();
+    if (!stored) return '';
+    try {
+      const secretStorage = (this.app as unknown as {
+        secretStorage?: { getSecret(id: string): string | null };
+      }).secretStorage;
+      if (secretStorage && typeof secretStorage.getSecret === 'function') {
+        const secret = secretStorage.getSecret(stored);
+        if (secret != null && secret !== '') return secret;
+      }
+    } catch {
+      // Keychain unavailable — fall through to legacy plaintext.
+    }
+    return stored;
+  }
+
   // ----- path building -----
   /** Compute the note path (relative to vault) for a given Memo date. */
   buildNotePath(dt: Date): string {
@@ -647,11 +686,11 @@ export default class MemosSyncPlugin extends Plugin {
     const urls = [this.settings.primaryUrl, this.settings.fallbackUrl]
       .map((u) => u.trim().replace(/\/+$/, ''))
       .filter((u) => u.length > 0);
-    if (urls.length === 0 || !this.settings.accessToken.trim()) {
+    if (urls.length === 0 || !this.getAccessToken()) {
       throw new Error('Please configure your Memos server URL and Access Token in settings.');
     }
     const headers = {
-      Authorization: `Bearer ${this.settings.accessToken.trim()}`,
+      Authorization: `Bearer ${this.getAccessToken()}`,
       'Content-Type': 'application/json'
     };
     // Prefer the versioned JSON API first; some deployments serve the web SPA
@@ -666,6 +705,7 @@ export default class MemosSyncPlugin extends Plugin {
           const memos = await this.fetchAllMemos(baseUrl, apiPath, headers);
           if (memos !== null) return { memos, baseUrl };
         } catch (err) {
+          if (err instanceof MemosAuthError) throw err;
           lastError = err;
         }
       }
@@ -685,6 +725,11 @@ export default class MemosSyncPlugin extends Plugin {
       const sep = apiPath.includes('?') ? '&' : '?';
       const url = `${baseUrl}${apiPath}${sep}pageSize=200${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
       const response = await requestUrl({ url, method: 'GET', headers });
+      // A 401/403 means the token is rejected — surface it distinctly so the
+      // caller can tell "bad token" apart from "no data".
+      if (response.status === 401 || response.status === 403) {
+        throw new MemosAuthError(response.status);
+      }
       const json = response.json as { memos?: MemoItem[]; nextPageToken?: string } | null;
       if (response.status < 200 || response.status >= 300 || !json || !Array.isArray(json.memos)) {
         return all.length > 0 ? all : null;
@@ -706,7 +751,7 @@ export default class MemosSyncPlugin extends Plugin {
     if (this.app.vault.getAbstractFileByPath(targetPath)) return `![[${safeName}]]`;
 
     await this.ensureFolder(this.settings.attachmentsFolder);
-    const headers = { Authorization: `Bearer ${this.settings.accessToken.trim()}` };
+    const headers = { Authorization: `Bearer ${this.getAccessToken()}` };
     const encoded = encodeURIComponent(filename);
     const candidates = [
       `${baseUrl}/file/${name}/${encoded}`,
@@ -815,7 +860,15 @@ export default class MemosSyncPlugin extends Plugin {
   async syncMemos(manual = false) {
     if (manual) new Notice(T.noticeSyncing);
     try {
+      if (manual && (!(this.settings.primaryUrl.trim() || this.settings.fallbackUrl.trim()) || !this.getAccessToken())) {
+        new Notice(T.noticeMissingConfig);
+        return;
+      }
       const { memos, baseUrl } = await this.fetchMemosFromServer();
+      if (manual && memos.length === 0) {
+        new Notice(T.noticeNoServerMemos);
+        return;
+      }
       const cutoffTs = this.settings.syncDaysLimit > 0
         ? Date.now() - this.settings.syncDaysLimit * 24 * 60 * 60 * 1000
         : 0;
@@ -870,6 +923,7 @@ export default class MemosSyncPlugin extends Plugin {
       }
       if (manual) new Notice(T.noticeSyncComplete(syncedCount));
     } catch (err) {
+      if (err instanceof MemosAuthError) { new Notice(T.noticeAuthFailed(err.status)); return; }
       new Notice(T.noticeSyncFailed(err instanceof Error ? err.message : String(err)));
     }
   }
@@ -880,7 +934,19 @@ export default class MemosSyncPlugin extends Plugin {
   async pullSingleFile(file: TFile) {
     try {
       new Notice(T.noticePulling(file.basename));
+      if (!(this.settings.primaryUrl.trim() || this.settings.fallbackUrl.trim()) || !this.getAccessToken()) {
+        new Notice(T.noticeMissingConfig);
+        return;
+      }
       const { memos, baseUrl } = await this.fetchMemosFromServer();
+
+      // If the server returned no Memos at all, the problem is almost certainly
+      // the access token (empty/invalid) rather than the selected date — tell
+      // the user explicitly instead of a generic "not found for <file>".
+      if (memos.length === 0) {
+        new Notice(T.noticeNoServerMemos);
+        return;
+      }
 
       // Determine which dates this file represents: by its location, using the
       // current date-folder template. We rebuild the expected date by scanning
@@ -923,6 +989,7 @@ export default class MemosSyncPlugin extends Plugin {
       }
       new Notice(T.noticePulled(keys.length, file.basename));
     } catch (err) {
+      if (err instanceof MemosAuthError) { new Notice(T.noticeAuthFailed(err.status)); return; }
       new Notice(T.noticePullFailed(err instanceof Error ? err.message : String(err)));
     }
   }
@@ -1330,7 +1397,7 @@ export default class MemosSyncPlugin extends Plugin {
         const res = await requestUrl({
           url: `${baseUrl}/api/memos?pageSize=1`,
           method: 'GET',
-          headers: { Authorization: `Bearer ${this.settings.accessToken.trim()}` }
+          headers: { Authorization: `Bearer ${this.getAccessToken()}` }
         });
         if (res.status >= 200 && res.status < 300) return baseUrl;
       } catch {
@@ -1347,7 +1414,7 @@ export default class MemosSyncPlugin extends Plugin {
    */
   private async createMemo(baseUrl: string, content: string, _createSeconds: number | null): Promise<string | null> {
     const headers = {
-      Authorization: `Bearer ${this.settings.accessToken.trim()}`,
+      Authorization: `Bearer ${this.getAccessToken()}`,
       'Content-Type': 'application/json'
     };
     const body = JSON.stringify({ content });
@@ -1382,7 +1449,7 @@ export default class MemosSyncPlugin extends Plugin {
    */
   private async updateMemo(baseUrl: string, id: string, content: string): Promise<boolean> {
     const headers = {
-      Authorization: `Bearer ${this.settings.accessToken.trim()}`,
+      Authorization: `Bearer ${this.getAccessToken()}`,
       'Content-Type': 'application/json'
     };
     const name = `memos/${id}`;
@@ -1464,6 +1531,200 @@ class MemosSyncSettingTab extends PluginSettingTab {
     super(app, plugin);
     this.plugin = plugin;
   }
+
+  // -------------------------------------------------------------------------
+  // Declarative settings API (Obsidian 1.13.0+). Settings defined here are
+  // indexed by the settings search. minAppVersion is 1.13.0, so this is the
+  // only rendering path.
+  // -------------------------------------------------------------------------
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [
+      {
+        type: 'group',
+        heading: T.headServer,
+        items: [
+          {
+            name: T.primaryUrlName, desc: T.primaryUrlDesc,
+            control: { type: 'text', key: 'primaryUrl', placeholder: 'https://memos.example.com' }
+          },
+          {
+            name: T.fallbackUrlName, desc: T.fallbackUrlDesc,
+            control: { type: 'text', key: 'fallbackUrl', placeholder: 'http://127.0.0.1:5230' }
+          },
+          {
+            name: T.accessTokenName, desc: T.accessTokenDesc,
+            control: { type: 'secret', key: 'accessToken' }
+          }
+        ]
+      },
+      {
+        type: 'group',
+        heading: T.headStorage,
+        items: [
+          {
+            name: T.targetFolderName, desc: T.targetFolderDesc,
+            control: { type: 'folder', key: 'targetFolder', placeholder: 'Memos' }
+          },
+          {
+            name: T.dateFolderName, desc: T.dateFolderDesc,
+            control: { type: 'text', key: 'dateFolderFormat', placeholder: 'YYYY/MM' }
+          },
+          {
+            name: T.attachmentsFolderName, desc: T.attachmentsFolderDesc,
+            control: { type: 'folder', key: 'attachmentsFolder', placeholder: 'Attachments' }
+          },
+          {
+            name: T.downloadAttachmentsName, desc: T.downloadAttachmentsDesc,
+            control: { type: 'toggle', key: 'downloadAttachments' }
+          }
+        ]
+      },
+      {
+        type: 'group',
+        heading: T.headMarkers,
+        items: [
+          { name: T.markersHint, render: (setting) => { setting.settingEl.addClass('memos-sync-marker-hint'); } },
+          {
+            name: T.startMarkerName, desc: T.startMarkerDesc,
+            render: (setting) => { setting.setName(T.startMarkerName).setDesc(T.startMarkerDesc); this.renderMarkerInput(setting, 'start'); }
+          },
+          {
+            name: T.endMarkerName, desc: T.endMarkerDesc,
+            render: (setting) => { setting.setName(T.endMarkerName).setDesc(T.endMarkerDesc); this.renderMarkerInput(setting, 'end'); }
+          },
+          {
+            name: T.resetMarkersName, desc: T.resetMarkersDesc,
+            action: () => { void this.resetMarkers(); }
+          }
+        ]
+      },
+      {
+        type: 'group',
+        heading: T.headBehavior,
+        items: [
+          {
+            name: T.syncDaysName, desc: T.syncDaysDesc,
+            control: {
+              type: 'number', key: 'syncDaysLimit', defaultValue: 0, placeholder: '30', min: 0
+            }
+          },
+          {
+            name: T.syncOnStartupName, desc: T.syncOnStartupDesc,
+            control: { type: 'toggle', key: 'syncOnStartup' }
+          },
+          {
+            name: T.autoSyncName, desc: T.autoSyncDesc,
+            control: { type: 'number', key: 'autoSyncInterval', defaultValue: 0 }
+          }
+        ]
+      }
+    ];
+  }
+
+  getControlValue(key: string): unknown {
+    const settings = this.plugin.settings as unknown as Record<string, unknown>;
+    return settings[key];
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    const settings = this.plugin.settings as unknown as Record<string, unknown>;
+    if (key === 'syncDaysLimit' || key === 'autoSyncInterval') {
+      const n = typeof value === 'number' ? value : parseInt(String(value), 10);
+      settings[key] = isNaN(n) || n < 0 ? 0 : Math.floor(n);
+    } else if (key === 'dateFolderFormat') {
+      settings[key] = String(value == null ? '' : value).trim();
+    } else {
+      settings[key] = value;
+    }
+    await this.plugin.saveSettings();
+  }
+
+  /** Render a marker text input row (shared by declarative and legacy paths). */
+  private renderMarkerInput(setting: Setting, kind: 'start' | 'end') {
+    const errorEl = setting.descEl.createDiv();
+    errorEl.setCssStyles({ color: 'var(--text-error)', fontSize: '0.85em' });
+    setting.addText((text) => {
+      text.setPlaceholder(kind === 'start' ? DEFAULT_START_MARKER : DEFAULT_END_MARKER)
+        .setValue(kind === 'start' ? this.plugin.settings.startMarker : this.plugin.settings.endMarker);
+      this.wireMarkerInput(
+        kind, errorEl,
+        () => kind === 'start' ? this.plugin.settings.endMarker : this.plugin.settings.startMarker,
+        (value) => this.applyMarkerChange(
+          this.plugin.settings.startMarker, this.plugin.settings.endMarker,
+          kind === 'start' ? value : this.plugin.settings.startMarker,
+          kind === 'end' ? value : this.plugin.settings.endMarker
+        ),
+        text.inputEl
+      );
+    });
+  }
+
+  /** Shared marker input wiring: validate + commit on blur/Enter. */
+  private wireMarkerInput(
+    kind: 'start' | 'end',
+    errorEl: HTMLElement,
+    getOther: () => string,
+    commit: (value: string) => Promise<void>,
+    inputEl: HTMLInputElement
+  ) {
+    let lastValid = inputEl.value;
+    const doValidate = () => {
+      const v = inputEl.value.trim();
+      const err = validateMarker(v, kind, getOther());
+      errorEl.setText(err || '');
+      return { v, err };
+    };
+    inputEl.addEventListener('input', () => { doValidate(); });
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); inputEl.blur(); }
+    });
+    inputEl.addEventListener('blur', () => {
+      void (async () => {
+        const { v, err } = doValidate();
+        if (err) {
+          inputEl.value = lastValid;
+          errorEl.setText(err);
+          return;
+        }
+        if (v === this.plugin.settings.startMarker && kind === 'start') return;
+        if (v === this.plugin.settings.endMarker && kind === 'end') return;
+        lastValid = v;
+        await commit(v);
+        inputEl.value = kind === 'start' ? this.plugin.settings.startMarker : this.plugin.settings.endMarker;
+        lastValid = inputEl.value;
+      })();
+    });
+  }
+
+  private async resetMarkers() {
+    if (this.plugin.settings.startMarker === DEFAULT_START_MARKER && this.plugin.settings.endMarker === DEFAULT_END_MARKER) return;
+    await this.applyMarkerChange(
+      this.plugin.settings.startMarker, this.plugin.settings.endMarker,
+      DEFAULT_START_MARKER, DEFAULT_END_MARKER
+    );
+    this.refresh();
+  }
+
+  /**
+   * Re-render the settings tab. On Obsidian 1.13+ this refreshes the
+   * declarative definitions; on older versions (1.8.7–1.12) it falls back to
+   * the imperative display(). update() is absent before 1.13.0.
+   */
+  private refresh() {
+    const tab = this as unknown as { update?: () => void };
+    if (typeof tab.update === 'function') {
+      tab.update();
+    } else {
+      this.display();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Imperative settings rendering. Only used on Obsidian < 1.13.0 (1.8.7+);
+  // on 1.13.0+ the declarative getSettingDefinitions() above is used instead
+  // and this display() is never called. Kept as the fallback so the plugin
+  // still works on 1.8.7–1.12.x.
+  // -------------------------------------------------------------------------
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
@@ -1562,98 +1823,14 @@ class MemosSyncSettingTab extends PluginSettingTab {
     hint.setText(T.markersHint);
     hint.setCssStyles({ marginBottom: '8px' });
 
-    const errorElStart = containerEl.createDiv();
-    errorElStart.setCssStyles({ color: 'var(--text-error)', fontSize: '0.85em' });
-    const errorElEnd = containerEl.createDiv();
-    errorElEnd.setCssStyles({ color: 'var(--text-error)', fontSize: '0.85em' });
-
-    // Helper: commit on blur / Enter only (never on every keystroke, which
-    // would pop the confirm modal mid-typing). Live validation still runs on
-    // each input event to give immediate inline feedback.
-    const wireMarkerInput = (
-      kind: 'start' | 'end',
-      errorEl: HTMLElement,
-      getOther: () => string,
-      commit: (value: string) => Promise<void>,
-      inputEl: HTMLInputElement
-    ) => {
-      let lastValid = inputEl.value;
-      const doValidate = () => {
-        const v = inputEl.value.trim();
-        const err = validateMarker(v, kind, getOther());
-        errorEl.setText(err || '');
-        return { v, err };
-      };
-      inputEl.addEventListener('input', () => { doValidate(); });
-      inputEl.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); inputEl.blur(); }
-      });
-      inputEl.addEventListener('blur', () => {
-        void (async () => {
-          const { v, err } = doValidate();
-          if (err) {
-            // Revert display to last known-good persisted value on invalid input.
-            inputEl.value = lastValid;
-            errorEl.setText(err);
-            return;
-          }
-          if (v === this.plugin.settings.startMarker && kind === 'start') return;
-          if (v === this.plugin.settings.endMarker && kind === 'end') return;
-          lastValid = v;
-          await commit(v);
-          // After commit, re-sync display from the (possibly re-rendered) settings.
-          inputEl.value = kind === 'start' ? this.plugin.settings.startMarker : this.plugin.settings.endMarker;
-          lastValid = inputEl.value;
-        })();
-      });
-    };
-
-    // Start marker
-    new Setting(containerEl)
-      .setName(T.startMarkerName)
-      .setDesc(T.startMarkerDesc)
-      .addText((text) => {
-        text.setPlaceholder(DEFAULT_START_MARKER).setValue(this.plugin.settings.startMarker);
-        wireMarkerInput(
-          'start', errorElStart,
-          () => this.plugin.settings.endMarker,
-          (value) => this.applyMarkerChange(
-            this.plugin.settings.startMarker, this.plugin.settings.endMarker,
-            value, this.plugin.settings.endMarker
-          ),
-          text.inputEl
-        );
-      });
-
-    // End marker
-    new Setting(containerEl)
-      .setName(T.endMarkerName)
-      .setDesc(T.endMarkerDesc)
-      .addText((text) => {
-        text.setPlaceholder(DEFAULT_END_MARKER).setValue(this.plugin.settings.endMarker);
-        wireMarkerInput(
-          'end', errorElEnd,
-          () => this.plugin.settings.startMarker,
-          (value) => this.applyMarkerChange(
-            this.plugin.settings.startMarker, this.plugin.settings.endMarker,
-            this.plugin.settings.startMarker, value
-          ),
-          text.inputEl
-        );
-      });
-
-    // Restore defaults
+    this.renderMarkerInput(
+      new Setting(containerEl).setName(T.startMarkerName).setDesc(T.startMarkerDesc), 'start');
+    this.renderMarkerInput(
+      new Setting(containerEl).setName(T.endMarkerName).setDesc(T.endMarkerDesc), 'end');
     new Setting(containerEl)
       .setName(T.resetMarkersName)
       .setDesc(T.resetMarkersDesc)
-      .addButton((btn) => btn.setButtonText(T.resetButton).onClick(async () => {
-        if (this.plugin.settings.startMarker === DEFAULT_START_MARKER && this.plugin.settings.endMarker === DEFAULT_END_MARKER) return;
-        await this.applyMarkerChange(
-          this.plugin.settings.startMarker, this.plugin.settings.endMarker,
-          DEFAULT_START_MARKER, DEFAULT_END_MARKER
-        );
-        this.display();
-      }));
+      .addButton((btn) => btn.setButtonText(T.resetButton).onClick(() => { void this.resetMarkers(); }));
   }
 
   /**
@@ -1677,7 +1854,7 @@ class MemosSyncSettingTab extends PluginSettingTab {
     if (!proceed) {
       // Roll back: re-render so the text inputs show the still-persisted values.
       new Notice(T.noticeMarkerCancelled);
-      this.display();
+      this.refresh();
       return;
     }
 
@@ -1697,6 +1874,6 @@ class MemosSyncSettingTab extends PluginSettingTab {
     } catch (e) {
       new Notice(T.noticeMigrationFailed(e instanceof Error ? e.message : String(e)));
     }
-    this.display();
+    this.refresh();
   }
 }

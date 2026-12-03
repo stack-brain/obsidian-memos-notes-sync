@@ -1,7 +1,7 @@
 {
   "id": "memos-notes-sync",
   "name": "Memos Notes Sync",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.8.7",
   "description": "Sync your self-hosted Memos into app with attachment auto-download, non-destructive note updates, date-folder layouts, per-file push/pull, and customizable sync markers.",
   "author": "stack-brain",
