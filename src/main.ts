@@ -79,6 +79,8 @@ interface I18n {
   attachmentsFolderDesc: string;
   downloadAttachmentsName: string;
   downloadAttachmentsDesc: string;
+  pushAttachmentsName: string;
+  pushAttachmentsDesc: string;
   // markers
   markersHint: string;
   startMarkerName: string;
@@ -130,6 +132,12 @@ interface I18n {
   noticePushed: (created: number, updated: number, name: string, skipped: number) => string;
   noticePushFailed: (e: string) => string;
   noticeNoSelection: string;
+  confirmSelectionTitle: string;
+  confirmSelectionBody: (name: string) => string;
+  confirmSelectionOk: string;
+  confirmSelectionCancel: string;
+  noticeSelectionCancelled: string;
+  noticeAttachmentDiag: (found: number, resolved: number, moved: number, uploaded: number, failed: number) => string;
   noticeEmptyNote: string;
   noticePushedSelection: (name: string) => string;
   noticeWrappedFile: (name: string) => string;
@@ -166,6 +174,8 @@ const EN: I18n = {
   attachmentsFolderDesc: 'Folder where downloaded images and files will be stored (a single fixed folder; works with subfolder layouts too)',
   downloadAttachmentsName: 'Download attachments',
   downloadAttachmentsDesc: 'Automatically download images/files into your vault and link them',
+  pushAttachmentsName: 'Push local attachments',
+  pushAttachmentsDesc: 'When pushing a note, move its local attachments into the attachments folder and upload them to Memos (linked to the memo).',
   markersHint: 'Customize the markers that wrap the auto-synced block in each note. '
     + 'Enter only the text that goes INSIDE the HTML comment — the surrounding comment delimiter '
     + 'is added automatically (do not type it yourself). '
@@ -218,6 +228,12 @@ const EN: I18n = {
   noticePushed: (created, updated, name, skipped) => `Pushed from ${name}: ${created} new, ${updated} updated${skipped ? `, ${skipped} skipped` : ''}.`,
   noticePushFailed: (e) => `Push failed: ${e}`,
   noticeNoSelection: 'Select some text first, or use "push this file" to sync the whole note.',
+  confirmSelectionTitle: 'Push selection to a new Memo?',
+  confirmSelectionBody: (name) => `"${name}" already contains synced content (a %%memos-id%% marker).\nPushing only the selection will create a NEW Memo. Continue?`,
+  confirmSelectionOk: 'Push selection as new Memo',
+  confirmSelectionCancel: 'Cancel',
+  noticeSelectionCancelled: 'Selection push cancelled.',
+  noticeAttachmentDiag: (found, resolved, moved, uploaded, failed) => `Attachments: found ${found}, resolved ${resolved}, moved ${moved}, uploaded ${uploaded}, failed ${failed}.`,
   noticeEmptyNote: 'Nothing to push: the note body is empty after skipping metadata.',
   noticePushedSelection: (name) => `Pushed the selected text from ${name}.`,
   noticeWrappedFile: (name) => `Wrapped ${name} in sync markers and pushed it.`,
@@ -254,6 +270,8 @@ const ZH: I18n = {
   attachmentsFolderDesc: '下载的图片与附件保存的目录（固定单一目录，子目录布局下同样可用）',
   downloadAttachmentsName: '下载附件',
   downloadAttachmentsDesc: '自动下载图片/附件到仓库并以双链方式引用',
+  pushAttachmentsName: '推送本地附件',
+  pushAttachmentsDesc: '推送笔记时，把其中的本地附件移动到附件目录并上传到 Memos（关联到对应 memo）。',
   markersHint: '自定义包裹自动同步区块的标记。只需填写 HTML 注释「内部」的文本——'
     + '两端的注释定界符会自动补齐（请勿自行输入）。'
     + '要求：至少 10 个字符；必须包含至少一个特殊字符（不能只是字母或数字）；'
@@ -304,6 +322,12 @@ const ZH: I18n = {
   noticePushed: (created, updated, name, skipped) => `已同步 ${name}：新增 ${created} 条、更新 ${updated} 条${skipped ? `（跳过 ${skipped} 条）` : ''}。`,
   noticePushFailed: (e) => `推送失败：${e}`,
   noticeNoSelection: '请先选中一段文字，或用「推送当前文件」同步整篇笔记。',
+  confirmSelectionTitle: '将选中内容推送为新的 Memo？',
+  confirmSelectionBody: (name) => `「${name}」已包含同步内容（存在 %%memos-id%% 标识）。\n只推送选中部分会新建一条 Memo。是否继续？`,
+  confirmSelectionOk: '推送选中内容（新建 Memo）',
+  confirmSelectionCancel: '取消',
+  noticeSelectionCancelled: '已取消推送选中内容。',
+  noticeAttachmentDiag: (found, resolved, moved, uploaded, failed) => `附件：识别 ${found}，定位 ${resolved}，移动 ${moved}，上传 ${uploaded}，失败 ${failed}。`,
   noticeEmptyNote: '没有可推送的内容：跳过元数据后正文为空。',
   noticePushedSelection: (name) => `已推送 ${name} 中选中的内容。`,
   noticeWrappedFile: (name) => `已将 ${name} 全文用同步标记包裹并推送。`,
@@ -331,6 +355,8 @@ interface MemosSyncSettings {
   endMarker: string;
   // New: optional date-folder format template (e.g. "YYYY/MM"). Empty = flat.
   dateFolderFormat: string;
+  // Push local attachments to Memos when pushing notes.
+  pushAttachments: boolean;
 }
 
 const DEFAULT_SETTINGS: MemosSyncSettings = {
@@ -345,7 +371,8 @@ const DEFAULT_SETTINGS: MemosSyncSettings = {
   autoSyncInterval: 0,
   startMarker: DEFAULT_START_MARKER,
   endMarker: DEFAULT_END_MARKER,
-  dateFolderFormat: ''
+  dateFolderFormat: '',
+  pushAttachments: true
 };
 
 interface MemoAttachment {
@@ -511,14 +538,50 @@ class MarkerChangeModal extends Modal {
   }
 }
 
+/** Simple yes/no confirmation modal that resolves to true/false. */
+class ConfirmModal extends Modal {
+  private title: string;
+  private body: string;
+  private okText: string;
+  private cancelText: string;
+  private resolve: (v: boolean) => void;
+  private answered = false;
+  constructor(app: App, title: string, body: string, okText: string, cancelText: string, resolve: (v: boolean) => void) {
+    super(app);
+    this.title = title; this.body = body; this.okText = okText; this.cancelText = cancelText; this.resolve = resolve;
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.createEl("h2", { text: this.title });
+    const p = contentEl.createEl("p", { text: this.body });
+    p.style.whiteSpace = "pre-wrap";
+    const buttons = contentEl.createDiv({ cls: "modal-button-container" });
+    buttons.createEl("button", { text: this.cancelText }).addEventListener("click", () => { this.answered = true; this.close(); this.resolve(false); });
+    buttons.createEl("button", { text: this.okText, cls: "mod-cta" }).addEventListener("click", () => { this.answered = true; this.close(); this.resolve(true); });
+  }
+  onClose() { this.contentEl.empty(); if (!this.answered) this.resolve(false); }
+}
+
 // ---------------------------------------------------------------------------
 
 export default class MemosSyncPlugin extends Plugin {
   settings: MemosSyncSettings;
   private intervalId: number | null = null;
+  /** Session cache: local file version -> uploaded Memos attachment name. */
+  private attachmentUploadCache = new Map<string, string>();
+  /** Last upload error detail (for diagnostics). */
+  private lastUploadError = "";
+  /**
+   * Attachment map (Plan A): maps a local attachment to its Memos attachment
+   * name ("attachments/<uid>"). NOT stored in note text, so it cannot be lost
+   * by editing the note. Keys: vault-relative path AND name+size fallback.
+   */
+  private attachmentByPath = new Map<string, string>();
+  private attachmentByNameSize = new Map<string, string>();
 
   async onload() {
     await this.loadSettings();
+    await this.loadAttachmentMap();
 
     this.addRibbonIcon('refresh-cw', T.ribbonSync, async () => {
       await this.syncMemos(true);
@@ -622,6 +685,55 @@ export default class MemosSyncPlugin extends Plugin {
     this.setupAutoSyncInterval();
   }
 
+  // ----- attachment map (Plan A): persisted outside the note text -----
+  private attachmentMapFile(): string {
+    const dir = this.manifest.dir || `.obsidian/plugins/${this.manifest.id}`;
+    return `${dir}/attachment-map.json`;
+  }
+
+  private async loadAttachmentMap(): Promise<void> {
+    try {
+      const path = this.attachmentMapFile();
+      if (!(await this.app.vault.adapter.exists(path))) return;
+      const raw = await this.app.vault.adapter.read(path);
+      const obj = JSON.parse(raw) as { byPath?: Record<string,string>; byNameSize?: Record<string,string> };
+      this.attachmentByPath = new Map(Object.entries(obj.byPath || {}));
+      this.attachmentByNameSize = new Map(Object.entries(obj.byNameSize || {}));
+    } catch (e) {
+      console.log("[MemosSync] load attachment map failed: " + String(e));
+    }
+  }
+
+  private async persistAttachmentMap(): Promise<void> {
+    try {
+      const path = this.attachmentMapFile();
+      const data = JSON.stringify({ byPath: Object.fromEntries(this.attachmentByPath), byNameSize: Object.fromEntries(this.attachmentByNameSize) }, null, 0);
+      await this.app.vault.adapter.write(path, data);
+    } catch (e) {
+      console.log("[MemosSync] persist attachment map failed: " + String(e));
+    }
+  }
+
+  /** name+size fallback key so a renamed/moved attachment is still recognised. */
+  private nameSizeKey(f: TFile): string {
+    return `${f.name}:${f.stat.size}`;
+  }
+
+  /** Look up an existing Memos attachment name for a local file (by path, then name+size). */
+  private lookupAttachmentUid(f: TFile): string | null {
+    // Prefer the name+size key (survives move/rename); fall back to path.
+    // If a same-path file changed size, name+size misses and we re-upload,
+    // which is the correct behaviour (content changed).
+    return this.attachmentByNameSize.get(this.nameSizeKey(f)) || this.attachmentByPath.get(f.path) || null;
+  }
+
+  /** Record the local file -> Memos attachment mapping (both keys) and persist. */
+  private async recordAttachmentUid(f: TFile, attName: string, persist = true): Promise<void> {
+    this.attachmentByPath.set(f.path, attName);
+    this.attachmentByNameSize.set(this.nameSizeKey(f), attName);
+    if (persist) await this.persistAttachmentMap();
+  }
+
   async ensureFolder(folderPath: string) {
     const normalized = normalizePath(folderPath);
     if (!normalized) return;
@@ -696,7 +808,7 @@ export default class MemosSyncPlugin extends Plugin {
     // Prefer the versioned JSON API first; some deployments serve the web SPA
     // (HTML) at /api/memos, so we must validate that the payload is real JSON
     // with a memos array — never accept an HTML page as an empty list.
-    const apiCandidates = ['/api/v1/memos', '/api/memos'];
+    const apiCandidates = ['/api/memos', '/api/v1/memos'];
     let lastError: unknown = null;
 
     for (const baseUrl of urls) {
@@ -772,6 +884,375 @@ export default class MemosSyncPlugin extends Plugin {
     }
     return '';
   }
+  /**
+   * Localize a memo for the note. Downloads every attachment into the
+   * attachments folder (original filename, reuse if present) and records the
+   * local->remote map. Then:
+   *  - images referenced in content (/file/attachments/<uid>) are rewritten to
+   *    clean relative images ![alt](rel);
+   *  - attachments present on the memo but NOT referenced in content become
+   *    extra local file links returned in `extra` (rendered as 📎 [[name]]),
+   *    which will NOT be pushed back into the memo content.
+   */
+  private async localizeAttachments(baseUrl: string, content: string, resources: MemoAttachment[], notePath: string): Promise<{ content: string; extra: string[] }> {
+    const uidToPath = new Map<string, string>();
+    for (const r of resources) {
+      const name = r.name || "";
+      const uid = name.includes("/") ? name.split("/").pop() as string : name;
+      const filename = r.filename || "attachment.bin";
+      const targetPath = normalizePath(`${this.settings.attachmentsFolder}/${filename}`);
+      if (!this.app.vault.getAbstractFileByPath(targetPath)) {
+        await this.ensureFolder(this.settings.attachmentsFolder);
+        const headers = { Authorization: `Bearer ${this.getAccessToken()}` };
+        const encoded = encodeURIComponent(filename);
+        const candidates = [`${baseUrl}/file/attachments/${uid}/${encoded}`, `${baseUrl}/file/${name}/${encoded}`, `${baseUrl}/api/file/${name}/${encoded}`];
+        for (const url of candidates) {
+          try {
+            const res = await requestUrl({ url, method: "GET", headers });
+            if (res.status >= 200 && res.status < 300 && res.arrayBuffer) { await this.app.vault.createBinary(targetPath, res.arrayBuffer); break; }
+          } catch { continue; }
+        }
+      }
+      const tf = this.app.vault.getAbstractFileByPath(targetPath);
+      if (tf instanceof TFile) {
+        uidToPath.set(uid, targetPath);
+        await this.recordAttachmentUid(tf, `attachments/${uid}`, false);
+      }
+    }
+    if (uidToPath.size > 0) await this.persistAttachmentMap();
+    // Which uids are referenced inside content?
+    const referenced = new Set<string>();
+    const refRe = /\/file\/attachments\/([^)\s]+)/g;
+    let mm: RegExpExecArray | null;
+    while ((mm = refRe.exec(content || "")) !== null) referenced.add(mm[1]);
+    // Rewrite referenced images to clean relative links.
+    const newContent = (content || "").replace(/!\[([^\]]*)\]\(\/file\/attachments\/([^)\s]+)\)/g, (full, alt, uid) => {
+      const attPath = uidToPath.get(uid);
+      if (!attPath) return full;
+      const rel = this.relNoteLink(notePath, attPath).replace(/ /g, "%20");
+      return `![${alt}](${rel})`;
+    });
+    // Linked-only attachments (on the memo, not in content) -> extra file links.
+    const extra: string[] = [];
+    for (const [uid, attPath] of uidToPath) {
+      if (referenced.has(uid)) continue;
+      const base = attPath.split("/").pop() || attPath;
+      extra.push(`- 📎 [[${base}]]`);
+    }
+    return { content: newContent, extra };
+  }
+
+  // ---------------------------------------------------------------------
+  // Attachment PUSH support: move local attachments into the configured
+  // attachments folder, upload them to Memos, and link them to the memo.
+  // Local note keeps using ![[file]] (local preview); Memos shows the image
+  // through the attachment association — no remote URL is written into the markdown.
+  // ---------------------------------------------------------------------
+
+  /** Collect local (non-remote) attachment references from a piece of markdown. */
+  private findLocalAttachments(markdown: string): { raw: string; target: string; kind: 'wiki' | 'md' }[] {
+    const refs: { raw: string; target: string; kind: 'wiki' | 'md' }[] = [];
+    // ![[target]] or ![[target|alias]] or ![[target#heading]]  (embeds only, start with !)
+    const wikiRe = /!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;
+    let m: RegExpExecArray | null;
+    while ((m = wikiRe.exec(markdown)) !== null) {
+      refs.push({ raw: m[0], target: m[1].trim(), kind: 'wiki' });
+    }
+    // ![alt](path) or ![alt](<path>) — only images/embeds
+    const mdRe = /!\[[^\]]*\]\((<)?([^)>]+)(>)?\)/g;
+    while ((m = mdRe.exec(markdown)) !== null) {
+      refs.push({ raw: m[0], target: m[2].trim(), kind: 'md' });
+    }
+    return refs.filter((r) => r.target && !/^(?:https?:|data:|mailto:|obsidian:)/i.test(r.target));
+  }
+
+  /**
+   * Replace every image whose target path contains `basename` (encoded or not),
+   * dropping any trailing %%memos-att%% marker, with makeReplacement(altText).
+   */
+  private rebuildImage(content: string, basename: string, makeReplacement: (alt: string) => string): string {
+    const enc = basename.replace(/ /g, "%20");
+    return content.replace(/!\[([^\]]*)\]\(([^)]*)\)[ \t]*(%%memos-att:[^%]*%%)?/g, (full, alt, path, marker) => {
+      if (path.indexOf(basename) >= 0 || path.indexOf(enc) >= 0) {
+        return makeReplacement((alt || "").trim());
+      }
+      return full;
+    });
+  }
+
+  /**
+   * Build a stable, note-relative link path from the note to an attachment so
+   * EXACTLY the same string is produced by both push and pull. e.g.
+   *   note 2026/12/x.md, att 04-我的记录/00-Diary/annex/a.png
+   *   -> ../../annex/a.png
+   */
+  private relNoteLink(notePath: string, attPath: string): string {
+    const slash = notePath.lastIndexOf("/");
+    const noteDir = slash >= 0 ? notePath.slice(0, slash) : "";
+    const from = noteDir.split("/").filter(Boolean);
+    const to = attPath.split("/").filter(Boolean);
+    let i = 0;
+    while (i < from.length && i < to.length && from[i] === to[i]) i++;
+    const ups = from.length - i;
+    const rest = to.slice(i).join("/");
+    const prefix = ups > 0 ? "../".repeat(ups) : "";
+    return prefix + rest;
+  }
+
+  /** Extract the alt text from a markdown image ref like ![alt](path); falls back to the basename. */
+  private imageAlt(raw: string): string {
+    const m = raw.match(/^!\[([^\]]*)\]/);
+    const alt = m ? m[1].trim() : "";
+    if (alt) return alt;
+    const t = raw.match(/\]\((<)?([^)>]+)(>)?\)/);
+    if (t) {
+      let pp = t[2].trim();
+      try { pp = decodeURIComponent(pp); } catch { /* ignore */ }
+      const base = pp.split("/").pop() || pp;
+      return base.replace(/\.[^.]+$/, "");
+    }
+    return "image";
+  }
+
+  /** Resolve a markdown attachment target to a TFile. Handles URL-encoded paths,
+   * absolute vault paths, note-relative paths and bare filenames. */
+  private resolveAttachmentFile(target: string, fromFile: TFile): TFile | null {
+    let cleaned = target.replace(/^<|>$/g, '').trim();
+    cleaned = cleaned.replace(/^"(.*)"$/, '$1');
+    try { cleaned = decodeURIComponent(cleaned); } catch { /* keep as-is */ }
+    cleaned = cleaned.replace(/^\.\//, '');
+
+    const candidates: string[] = [];
+    const noteDir = fromFile.parent ? fromFile.parent.path : '';
+    if (noteDir) candidates.push(normalizePath(`${noteDir}/${cleaned}`));
+    candidates.push(normalizePath(cleaned));
+    for (const cand of candidates) {
+      const af = this.app.vault.getAbstractFileByPath(cand);
+      if (af instanceof TFile) return af;
+    }
+    const resolved = this.app.metadataCache.getFirstLinkpathDest(cleaned, fromFile.path) as TFile | null;
+    if (resolved instanceof TFile) return resolved;
+    const lower = cleaned.toLowerCase();
+    const byName = this.app.vault.getFiles().find((x) => x.name.toLowerCase() === lower || x.basename.toLowerCase() === lower);
+    return byName || null;
+  }
+
+  private isUnderAttachmentsFolder(path: string): boolean {
+    const folder = normalizePath(this.settings.attachmentsFolder || '');
+    if (!folder) return false;
+    return path === folder || path.startsWith(`${folder}/`);
+  }
+
+  private uniqueAttachmentPath(file: TFile): string {
+    const folder = normalizePath(this.settings.attachmentsFolder || '');
+    let name = file.name;
+    let candidate = normalizePath(`${folder}/${name}`);
+    if (!this.app.vault.getAbstractFileByPath(candidate)) return candidate;
+    const stem = file.basename;
+    const ext = file.extension ? `.${file.extension}` : '';
+    let i = 1;
+    do {
+      name = `${stem} ${i}${ext}`;
+      candidate = normalizePath(`${folder}/${name}`);
+      i++;
+    } while (this.app.vault.getAbstractFileByPath(candidate));
+    return candidate;
+  }
+
+  /**
+   * Move a local attachment into the configured attachments folder (if not
+   * already there) and return the new basename. Uses fileManager.renameFile so
+   * Obsidian updates ALL notes that reference the file (no broken links).
+   */
+  private async moveAttachmentToFolder(file: TFile): Promise<{ name: string } | null> {
+    if (this.isUnderAttachmentsFolder(file.path)) return { name: file.name };
+    await this.ensureFolder(this.settings.attachmentsFolder);
+    const targetPath = this.uniqueAttachmentPath(file);
+    const targetName = targetPath.split("/").pop() || file.name;
+    try {
+      // fileManager.renameFile auto-updates internal links across the vault,
+      // including the current note (which we will re-read afterwards).
+      await this.app.fileManager.renameFile(file, targetPath);
+      return { name: targetName };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Upload one file to Memos and return the created attachment name ("attachments/<id>"), or null. */
+  private async uploadAttachment(baseUrl: string, file: TFile): Promise<string | null> {
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await this.app.vault.readBinary(file);
+    } catch (e) {
+      this.lastUploadError = `readBinary failed: ${String(e)}`;
+      return null;
+    }
+    const mime = this.guessMimeType(file.extension);
+    // Memos 0.26+/26.x CreateAttachment takes JSON with base64-encoded bytes
+    // (proto3 JSON `bytes` => base64). Body is bound to the `attachment` field.
+    const base64 = this.arrayBufferToBase64(bytes);
+    const payload = JSON.stringify({ filename: file.name, type: mime, content: base64 });
+    const paths = ['/api/attachments', '/api/v1/attachments'];
+    let last = '';
+    for (const path of paths) {
+      let res;
+      try {
+        res = await requestUrl({
+          url: `${baseUrl}${path}`,
+          method: 'POST',
+          headers: { Authorization: `Bearer ${this.getAccessToken()}`, 'Content-Type': 'application/json' },
+          body: payload
+        });
+      } catch (e) {
+        last = `${path} threw: ${String(e)}`;
+        continue;
+      }
+      if (res.status >= 200 && res.status < 300) {
+        const json = res.json as { name?: string; attachment?: { name?: string } } | null;
+        const name = (json && (json.name || (json.attachment && json.attachment.name))) || '';
+        if (name) return String(name);
+        last = `${path} ${res.status} ok but no name: ${String(res.text).slice(0,120)}`;
+      } else {
+        last = `${path} -> ${res.status}: ${String(res.text).slice(0,160)}`;
+      }
+    }
+    this.lastUploadError = last;
+    return null;
+  }
+
+  /** Delete an attachment (used to roll back orphans when linking fails). */
+  private async deleteAttachment(baseUrl: string, attName: string): Promise<void> {
+    if (!attName) return;
+    const uid = attName.indexOf("/") >= 0 ? attName.split("/").pop() as string : attName;
+    const paths = [`/api/attachments/${uid}`, `/api/${attName}`, `/api/v1/attachments/${uid}`];
+    for (const path of paths) {
+      try {
+        const res = await requestUrl({ url: `${baseUrl}${path}`, method: "DELETE", headers: { Authorization: `Bearer ${this.getAccessToken()}` } });
+        if (res.status >= 200 && res.status < 300) return;
+      } catch { continue; }
+    }
+  }
+
+  /** Encode an ArrayBuffer to base64 (for proto3 JSON `bytes`). */
+  private arrayBufferToBase64(buffer: ArrayBuffer): string {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunk)) as unknown as number[]);
+    }
+    return btoa(binary);
+  }
+
+  private guessMimeType(ext: string): string {
+    const map: Record<string, string> = {
+      png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+      webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif',
+      pdf: 'application/pdf', zip: 'application/zip', txt: 'text/plain', md: 'text/markdown',
+      mp3: 'audio/mpeg', mp4: 'video/mp4', wav: 'audio/wav', json: 'application/json'
+    };
+    return map[(ext || '').toLowerCase()] || 'application/octet-stream';
+  }
+  /**
+   * Prepare a memo entry for push. Two phases:
+   *  1) move every local attachment into the attachments folder (via
+   *     fileManager.renameFile so other notes update), and upload each.
+   *  2) if anything moved, RE-READ the note so image paths are current, then
+   *     annotate each image:
+   *       note (local):  ![alt](annex/name.png) %%memos-att:attachments/<uid>%%
+   *       memo (remote): ![alt](/file/attachments/<uid>)
+   * `isBlock=true` when `content` is the sync-block body (so we can re-read it).
+   */
+  private async prepareAttachments(
+    baseUrl: string, content: string, file: TFile, isBlock = true
+  ): Promise<{ noteContent: string; memoContent: string; attachmentNames: string[]; newlyUploaded: string[] }> {
+    this.lastUploadError = "";
+    const newlyUploaded: string[] = [];
+    const refs = this.findLocalAttachments(content);
+    const stats = { found: refs.length, resolved: 0, moved: 0, uploaded: 0, reused: 0, failed: 0 };
+    // Per-image resolution result keyed by the LOCAL basename to match after re-read.
+    type Res = { newName: string; newPath: string; uid: string };
+    const results: Res[] = [];
+    let anyMoved = false;
+
+    // ---- Phase 1: move + upload (concurrent per image) ----
+    const tasks = refs.map(async (ref) => {
+      const tf = this.resolveAttachmentFile(ref.target, file);
+      if (!(tf instanceof TFile)) { stats.failed++; return; }
+      stats.resolved++;
+
+      // Move first so we look up by the final path.
+      const wasOutside = !this.isUnderAttachmentsFolder(tf.path);
+      const moved = await this.moveAttachmentToFolder(tf);
+      if (!moved) { stats.failed++; return; }
+      const cur = this.app.vault.getFiles().find((x) => x.name === moved.name) || tf;
+      if (wasOutside) { stats.moved++; anyMoved = true; }
+
+      // Plan A: resolve uid from the persisted map (path, then name+size).
+      let uid: string | null = this.lookupAttachmentUid(cur);
+      if (!uid) {
+        const up = await this.uploadAttachment(baseUrl, cur);
+        if (up) { uid = up; newlyUploaded.push(up); }
+        if (!uid) { stats.failed++; return; }
+        await this.recordAttachmentUid(cur, uid, false);
+        stats.uploaded++;
+      } else {
+        stats.reused++;
+      }
+      results.push({ newName: moved.name, newPath: cur.path, uid });
+    });
+    await Promise.all(tasks);
+
+    // ---- Phase 2: build note + memo content ----
+    // If files moved, Obsidian already rewrote the current note on disk, so
+    // re-read the block to get correct paths before annotating.
+    let base = content;
+    if (anyMoved && isBlock) {
+      const full = await this.app.vault.read(file);
+      const sIdx = full.indexOf(this.startTag);
+      const eIdx = full.indexOf(this.endTag);
+      if (sIdx >= 0 && eIdx > sIdx) base = full.substring(sIdx + this.startTag.length, eIdx);
+    }
+    let noteContent = base;
+    let memoContent = base;
+    const attachmentNames: string[] = [];
+    for (const res of results) {
+      attachmentNames.push(res.uid);
+      const uidTail = res.uid.indexOf("/") >= 0 ? res.uid.split("/").pop() as string : res.uid;
+      const rel = this.relNoteLink(file.path, res.newPath).replace(/ /g, "%20");
+      noteContent = this.rebuildImage(noteContent, res.newName, (alt) => `![${alt}](${rel})`);
+      memoContent = this.rebuildImage(memoContent, res.newName, (alt) => `![${alt}](/file/attachments/${uidTail})`);
+    }
+    // ---- Link-only attachments: "📎 [[file]]" lines are shown in the note and
+    // linked to the memo, but must NOT be sent inside the memo content. ----
+    {
+      const linkLineRe = /^[ \t]*-?[ \t]*📎[ \t]*\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\][ \t]*$/gm;
+      const names: string[] = [];
+      let lm: RegExpExecArray | null;
+      while ((lm = linkLineRe.exec(noteContent)) !== null) names.push(lm[1].trim());
+      for (const nm of names) {
+        const tf = this.resolveAttachmentFile(nm, file);
+        if (!(tf instanceof TFile)) continue;
+        let uid = this.lookupAttachmentUid(tf);
+        if (!uid) {
+          const up = await this.uploadAttachment(baseUrl, tf);
+          if (up) { uid = up; newlyUploaded.push(up); await this.recordAttachmentUid(tf, up, false); }
+        }
+        if (uid) attachmentNames.push(uid);
+      }
+      // Strip the 📎 link lines from the memo content (keep them in the note).
+      memoContent = memoContent.replace(linkLineRe, "").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "");
+    }
+    if (stats.found > 0) {
+      console.log(`[MemosSync] attachments found=${stats.found} resolved=${stats.resolved} moved=${stats.moved} uploaded=${stats.uploaded} reused=${stats.reused} failed=${stats.failed}` + (this.lastUploadError ? ` | ${this.lastUploadError}` : ""));
+      if (stats.failed > 0) {
+        new Notice(`附件处理异常：识别 ${stats.found}，上传 ${stats.uploaded}，复用 ${stats.reused}，失败 ${stats.failed}` + (this.lastUploadError ? ` | ${this.lastUploadError}` : ""), 10000);
+      }
+    }
+    return { noteContent, memoContent, attachmentNames, newlyUploaded };
+  }
+
 
   /** Extract a stable memo id from a raw memo object. */
   private memoId(m: MemoItem): string {
@@ -791,6 +1272,11 @@ export default class MemosSyncPlugin extends Plugin {
     return `%%memos-id:${id}%%`;
   }
 
+  /** Hidden comment recording the attachment names linked to this entry. */
+  private attComment(names: string[]): string {
+    return `%%memos-att:${names.join(",")}%%`;
+  }
+
   /** True when the text begins with a Markdown code fence (3+ backticks or tildes). */
   private startsWithCodeFence(text: string): boolean {
     return /^(?:`{3,}|~{3,})/.test(text.trimStart());
@@ -801,16 +1287,15 @@ export default class MemosSyncPlugin extends Plugin {
    * the content starts with a code fence the body must begin on its own line,
    * otherwise the fence would not render as a code block.
    */
-  private renderEntry(timeStr: string, content: string, id: string | null): string {
+  private renderEntry(timeStr: string, content: string, id: string | null, att?: string[]): string {
     const isFence = this.startsWithCodeFence(content);
     const body = isFence
       ? `- **${timeStr}**\n${content}`
       : `- **${timeStr}** ${content}`;
-    if (!id) return body;
-    // ALWAYS put the id comment on its own line. Appending it to the last line
-    // would corrupt rendering whenever that line is part of a code block (e.g.
-    // the content ends with a closing fence).
-    return `${body}\n${this.idComment(id)}`;
+    const lines = [body];
+    if (id) lines.push(this.idComment(id));
+    if (att && att.length > 0) lines.push(this.attComment(att));
+    return lines.join("\n");
   }
 
   /**
@@ -882,15 +1367,13 @@ export default class MemosSyncPlugin extends Plugin {
         const dt = typeof rawTime === 'string' ? new Date(rawTime) : new Date(Number(rawTime) * 1000);
         if (cutoffTs > 0 && dt.getTime() < cutoffTs) continue;
 
-        const content = (m.content || '').trim();
         const resources = m.attachments || m.resources || [];
-        const attLinks: string[] = [];
-
+        let content = (m.content || '').trim();
+        let attLinks: string[] = [];
         if (this.settings.downloadAttachments) {
-          for (const r of resources) {
-            const link = await this.downloadAttachment(baseUrl, r);
-            if (link) attLinks.push(link);
-          }
+          const loc = await this.localizeAttachments(baseUrl, content, resources, this.buildNotePath(dt));
+          content = loc.content;
+          attLinks = loc.extra;
         }
         if (!content && attLinks.length === 0) continue;
 
@@ -958,14 +1441,13 @@ export default class MemosSyncPlugin extends Plugin {
         const dt = typeof rawTime === 'string' ? new Date(rawTime) : new Date(Number(rawTime) * 1000);
         if (this.buildNotePath(dt) !== file.path) continue;
 
-        const content = (m.content || '').trim();
         const resources = m.attachments || m.resources || [];
-        const attLinks: string[] = [];
+        let content = (m.content || '').trim();
+        let attLinks: string[] = [];
         if (this.settings.downloadAttachments) {
-          for (const r of resources) {
-            const link = await this.downloadAttachment(baseUrl, r);
-            if (link) attLinks.push(link);
-          }
+          const loc = await this.localizeAttachments(baseUrl, content, resources, file.path);
+          content = loc.content;
+          attLinks = loc.extra;
         }
         if (!content && attLinks.length === 0) continue;
 
@@ -1050,41 +1532,35 @@ export default class MemosSyncPlugin extends Plugin {
       //  2) Free-form note content written by the user: the WHOLE block body is
       //     treated as a single memo to push.
       const rawLines = block.split('\n');
-      const entryFormat: { body: string; id: string | null }[] = [];
-      let cur: { body: string; id: string | null } | null = null;
+      type Entry = { body: string; id: string | null; att: string[] };
+      const entryFormat: Entry[] = [];
+      let cur: Entry | null = null;
       const finalize = () => {
-        // Drop trailing blank lines that only separate entries, but KEEP any
-        // blank lines that are part of the memo's own content.
         if (cur) { cur.body = cur.body.replace(/\n+$/, ''); entryFormat.push(cur); }
       };
       for (const line of rawLines) {
         const idMatch = line.match(/%%memos-id:([^%]+)%%/);
-        // Strip ALL id comments from the line (not just one trailing one) so a
-        // stray/inline id never leaks into the content body.
-        const clean = line.replace(/%%memos-id:[^%]+%%/g, '').trimEnd();
-        const isIdOnly = !!idMatch && clean.trim().length === 0;
+        const attMatch = line.match(/%%memos-att:([^%]*)%%/);
+        // Strip id/att comments so they never leak into the content body.
+        const clean = line.replace(/%%memos-id:[^%]+%%/g, '').replace(/%%memos-att:[^%]*%%/g, '').trimEnd();
+        const isMarkerOnly = (!!idMatch || !!attMatch) && clean.trim().length === 0;
         if (/^- \*\*\d{2}:\d{2}\*\*/.test(clean)) {
           finalize();
-          cur = { body: clean, id: idMatch ? idMatch[1] : null };
-        } else if (cur && !isIdOnly) {
-          // Preserve blank lines (including interior blank lines of the memo).
+          cur = { body: clean, id: idMatch ? idMatch[1] : null, att: [] };
+        } else if (cur && !isMarkerOnly) {
           cur.body += `\n${clean}`;
         }
-        // Capture the id from ANY line of the current entry — including a
-        // standalone "%%memos-id%%" line that leaves `clean` empty.
         if (cur && idMatch && !cur.id) cur.id = idMatch[1];
+        if (cur && attMatch && attMatch[1]) cur.att = attMatch[1].split(',').map((x) => x.trim()).filter(Boolean);
       }
       finalize();
 
-      type Entry = { body: string; id: string | null };
       let entries: Entry[];
       if (entryFormat.length > 0) {
         entries = entryFormat;
       } else {
-        // Free-form block: strip any inline %%memos-id%% comments and push the
-        // remaining trimmed text as ONE memo.
-        const whole = block.replace(/%%memos-id:[^%]+%%/g, '').trim();
-        entries = whole.length > 0 ? [{ body: whole, id: null }] : [];
+        const whole = block.replace(/%%memos-id:[^%]+%%/g, '').replace(/%%memos-att:[^%]*%%/g, '').trim();
+        entries = whole.length > 0 ? [{ body: whole, id: null, att: [] }] : [];
       }
 
       if (entries.length === 0) {
@@ -1129,56 +1605,71 @@ export default class MemosSyncPlugin extends Plugin {
       const written: { text: string; id: string | null }[] = [];
 
       for (const entry of entries) {
-        // Strip the leading "- **HH:MM** " prefix (entry format only) to get raw
-        // content; the original HH:MM metadata is NOT sent to Memos.
-        const content = entry.body.replace(/^- \*\*\d{2}:\d{2}\*\*\s*/, '').trim();
-        if (!content) continue;
-        // Entry already linked to a remote memo (has an id) → UPDATE it in place
-        // instead of creating a duplicate. Skip when the content is unchanged.
+        const rawContent = entry.body.replace(/^- \*\*\d{2}:\d{2}\*\*\s*/, "").trim();
+        if (!rawContent) continue;
+        // Prepare attachments per-image (move + upload + inline uid markers).
+        // `noteContent` keeps local paths + %%memos-att:<uid>%%; `memoContent`
+        // uses the remote /file/attachments/<uid> URLs to send to Memos.
+        const prepared = this.settings.pushAttachments
+          ? await this.prepareAttachments(baseUrl, rawContent, file, true)
+          : { noteContent: rawContent, memoContent: rawContent, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
+        const noteContent = prepared.noteContent;
+        const content = prepared.memoContent;
+        const attachmentNames = prepared.attachmentNames;
+        const newlyUploaded = prepared.newlyUploaded || [];
+        // Entry already linked to a remote memo (has an id) -> UPDATE in place.
         if (entry.id) {
           const remoteContent = remoteContentById.get(entry.id);
           if (remoteContent !== undefined && remoteContent === content) {
             skipped++;
-            written.push({ text: this.renderEntry(pushTimeStr, content, entry.id), id: entry.id });
+            written.push({ text: this.renderEntry(pushTimeStr, noteContent, entry.id), id: entry.id });
             continue;
           }
-          const ok = await this.updateMemo(baseUrl, entry.id, content);
+          const ok = await this.updateMemo(baseUrl, entry.id, content, attachmentNames);
           if (ok) {
             updated++;
             changed = true;
             remoteContentById.set(entry.id, content);
             remoteContents.add(content);
-            written.push({ text: this.renderEntry(pushTimeStr, content, entry.id), id: entry.id });
+            written.push({ text: this.renderEntry(pushTimeStr, noteContent, entry.id), id: entry.id });
           } else {
-            // Update failed (e.g. memo deleted remotely) — try to create a new one.
-            const newId = await this.createMemo(baseUrl, content, createSeconds);
-            const realId = newId && newId !== '__no_id__' ? newId : null;
-            if (realId) { created++; changed = true; remoteContents.add(content); }
-            written.push({ text: this.renderEntry(pushTimeStr, content, realId), id: realId });
+            const newId = await this.createMemo(baseUrl, content, createSeconds, attachmentNames);
+            const realId = newId && newId !== "__no_id__" ? newId : null;
+            if (realId) {
+              created++;
+              changed = true;
+              remoteContents.add(content);
+              if (attachmentNames.length > 0) await this.setMemoAttachments(baseUrl, realId, attachmentNames);
+            } else {
+              // Roll back orphan attachments uploaded for this entry.
+              for (const u of newlyUploaded) await this.deleteAttachment(baseUrl, u);
+            }
+            written.push({ text: this.renderEntry(pushTimeStr, noteContent, realId), id: realId });
           }
           continue;
         }
         // No id yet: reuse an identical remote memo if present, else create.
-        if (remoteContents.has(content)) {
+        if (remoteContents.has(content) && attachmentNames.length === 0) {
           skipped++;
           const existingId = remoteIdByContent.get(content) || null;
-          written.push({ text: this.renderEntry(pushTimeStr, content, existingId), id: existingId });
+          written.push({ text: this.renderEntry(pushTimeStr, noteContent, existingId), id: existingId });
           continue;
         }
-        const newId = await this.createMemo(baseUrl, content, createSeconds);
-        if (newId && newId !== '__no_id__') {
+        const newId = await this.createMemo(baseUrl, content, createSeconds, attachmentNames);
+        if (newId && newId !== "__no_id__") {
           created++;
           changed = true;
           remoteContents.add(content);
           remoteContentById.set(newId, content);
-          written.push({ text: this.renderEntry(pushTimeStr, content, newId), id: newId });
-        } else if (newId === '__no_id__') {
+          if (attachmentNames.length > 0) await this.setMemoAttachments(baseUrl, newId, attachmentNames);
+          written.push({ text: this.renderEntry(pushTimeStr, noteContent, newId), id: newId });
+        } else if (newId === "__no_id__") {
           created++;
           changed = true;
           remoteContents.add(content);
-          written.push({ text: this.renderEntry(pushTimeStr, content, null), id: null });
+          written.push({ text: this.renderEntry(pushTimeStr, noteContent, null), id: null });
         } else {
-          // Creation failed — keep the original text untouched.
+          for (const u of newlyUploaded) await this.deleteAttachment(baseUrl, u);
           written.push({ text: entry.body, id: entry.id });
         }
       }
@@ -1221,12 +1712,15 @@ export default class MemosSyncPlugin extends Plugin {
     const pushTimeStr = this.pushTimePrefix(file);
     const index = await this.fetchRemoteIndex();
     const baseUrl = await this.resolveBaseUrl();
-    const id = await this.ensureRemoteContent(baseUrl, content, file, index);
+    const prepared = this.settings.pushAttachments
+      ? await this.prepareAttachments(baseUrl, content, file, true)
+      : { noteContent: content, memoContent: content, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
+    const id = await this.ensureRemoteContent(baseUrl, prepared.memoContent, file, index, prepared.attachmentNames);
     if (id === undefined) {
       new Notice(T.noticePushFailed('create failed'));
       return;
     }
-    await this.writeBackBlock(file, [{ text: this.renderEntry(pushTimeStr, content, null), id }]);
+    await this.writeBackBlock(file, [{ text: this.renderEntry(pushTimeStr, prepared.noteContent, null), id }]);
     new Notice(T.noticePushed(1, 0, file.basename, 0));
   }
 
@@ -1261,16 +1755,19 @@ export default class MemosSyncPlugin extends Plugin {
    */
   private async ensureRemoteContent(
     baseUrl: string, content: string, file: TFile,
-    index: { contents: Set<string>; idByContent: Map<string, string> }
+    index: { contents: Set<string>; idByContent: Map<string, string> },
+    attachmentNames: string[] = []
   ): Promise<string | null | undefined> {
-    if (index.contents.has(content)) {
+    if (attachmentNames.length === 0 && index.contents.has(content)) {
       return index.idByContent.get(content) || null;
     }
     const createSeconds = Math.floor(((file.stat && file.stat.ctime) ? file.stat.ctime : Date.now()) / 1000);
-    const newId = await this.createMemo(baseUrl, content, createSeconds);
+    const newId = await this.createMemo(baseUrl, content, createSeconds, attachmentNames);
     if (!newId) return undefined;
     index.contents.add(content);
-    return newId === '__no_id__' ? null : newId;
+    const tail = newId === '__no_id__' ? null : newId;
+    if (tail && attachmentNames.length > 0) await this.setMemoAttachments(baseUrl, tail, attachmentNames);
+    return tail;
   }
 
   /**
@@ -1296,6 +1793,16 @@ export default class MemosSyncPlugin extends Plugin {
       // exactly with the selection (fall back to the vault if unavailable).
       const editorText = editor.getValue();
       const text = typeof editorText === 'string' ? editorText : await this.app.vault.read(file);
+
+      // If the note already contains synced content (%%memos-id:...%%), pushing
+      // only the selection creates a NEW memo — confirm first.
+      if (/%%memos-id:[^%]+%%/.test(text)) {
+        const ok = await new Promise<boolean>((resolve) => {
+          new ConfirmModal(this.app, T.confirmSelectionTitle, T.confirmSelectionBody(file.basename), T.confirmSelectionOk, T.confirmSelectionCancel, resolve).open();
+        });
+        if (!ok) { new Notice(T.noticeSelectionCancelled); return; }
+      }
+
       const startTag = this.startTag;
       const endTag = this.endTag;
 
@@ -1329,15 +1836,17 @@ export default class MemosSyncPlugin extends Plugin {
     const pushTimeStr = this.pushTimePrefix(file);
     const index = await this.fetchRemoteIndex();
     const baseUrl = await this.resolveBaseUrl();
-    const id = await this.ensureRemoteContent(baseUrl, content, file, index);
+    const prepared = this.settings.pushAttachments
+      ? await this.prepareAttachments(baseUrl, content, file, false)
+      : { noteContent: content, memoContent: content, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
+    const id = await this.ensureRemoteContent(baseUrl, prepared.memoContent, file, index, prepared.attachmentNames);
     if (id === undefined) { new Notice(T.noticePushFailed('create failed')); return; }
 
     const startTag = this.startTag;
     const endTag = this.endTag;
-    // Clamp offsets defensively to the current file length.
     const start = Math.max(0, Math.min(fromOff, text.length));
     const end = Math.max(start, Math.min(toOff, text.length));
-    const entry = this.renderEntry(pushTimeStr, content, id);
+    const entry = this.renderEntry(pushTimeStr, prepared.noteContent, id);
     const block = `${startTag}\n${entry}\n${endTag}`;
     const before = text.slice(0, start);
     const after = text.slice(end);
@@ -1351,14 +1860,17 @@ export default class MemosSyncPlugin extends Plugin {
     const pushTimeStr = this.pushTimePrefix(file);
     const index = await this.fetchRemoteIndex();
     const baseUrl = await this.resolveBaseUrl();
-    const id = await this.ensureRemoteContent(baseUrl, content, file, index);
+    const prepared = this.settings.pushAttachments
+      ? await this.prepareAttachments(baseUrl, content, file, false)
+      : { noteContent: content, memoContent: content, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
+    const id = await this.ensureRemoteContent(baseUrl, prepared.memoContent, file, index, prepared.attachmentNames);
     if (id === undefined) { new Notice(T.noticePushFailed('create failed')); return; }
 
     const text = await this.app.vault.read(file);
     const endTag = this.endTag;
     const endIdx = text.indexOf(endTag);
     if (endIdx < 0) { new Notice(T.noticeNoBlock); return; }
-    const entry = this.renderEntry(pushTimeStr, content, id);
+    const entry = this.renderEntry(pushTimeStr, prepared.noteContent, id);
     const before = text.slice(0, endIdx).replace(/\n+$/, '');
     const after = text.slice(endIdx);
     const newText = `${before}\n${entry}\n${after}`;
@@ -1374,8 +1886,9 @@ export default class MemosSyncPlugin extends Plugin {
     if (!text.includes(startTag) || !text.includes(endTag)) return;
     const blockBody = items
       .map((i) => {
-        // Strip any id comments already present in the text so we never emit a
-        // duplicate, then append the single id on its own line.
+        // Strip any existing entry-level id comments so we never emit duplicates.
+        // NOTE: do NOT touch %%memos-att:...%% — those are per-image inline markers
+        // that live inside i.text and must be preserved.
         const clean = i.text.replace(/%%memos-id:[^%]+%%/g, '').replace(/\n+$/, '');
         return i.id ? `${clean}\n${this.idComment(i.id)}` : clean;
       })
@@ -1412,14 +1925,18 @@ export default class MemosSyncPlugin extends Plugin {
    * createTime (the DB column expects a server-managed datetime), so sending it
    * makes the whole create fail. Returns the created memo's stable id, or null.
    */
-  private async createMemo(baseUrl: string, content: string, _createSeconds: number | null): Promise<string | null> {
+  private async createMemo(baseUrl: string, content: string, _createSeconds: number | null, attachmentNames: string[] = []): Promise<string | null> {
     const headers = {
       Authorization: `Bearer ${this.getAccessToken()}`,
       'Content-Type': 'application/json'
     };
-    const body = JSON.stringify({ content });
-    // Newer Memos uses /api/v1/memos (POST), older /api/memos.
-    const candidates = ['/api/v1/memos', '/api/memos'];
+    const payload: Record<string, unknown> = { content };
+    if (attachmentNames.length > 0) {
+      payload.attachments = attachmentNames.map((name) => ({ name }));
+    }
+    const body = JSON.stringify(payload);
+    // Memos 0.26+/26.x uses /api/memos (POST); legacy servers used /api/v1/memos.
+    const candidates = ['/api/memos', '/api/v1/memos'];
     for (const path of candidates) {
       let res;
       try {
@@ -1447,7 +1964,7 @@ export default class MemosSyncPlugin extends Plugin {
    * Update an existing Memo's content (PATCH). `id` is the memo id (the tail of
    * "memos/<id>"). Returns true on success.
    */
-  private async updateMemo(baseUrl: string, id: string, content: string): Promise<boolean> {
+  private async updateMemo(baseUrl: string, id: string, content: string, attachmentNames: string[] = []): Promise<boolean> {
     const headers = {
       Authorization: `Bearer ${this.getAccessToken()}`,
       'Content-Type': 'application/json'
@@ -1456,10 +1973,11 @@ export default class MemosSyncPlugin extends Plugin {
     // Known-good for recent Memos: PATCH the memo with ?updateMask=content and a
     // plain {content} body. Try a couple of variants for other versions.
     const attempts: { path: string; method: string; body: string }[] = [
-      { path: `/api/v1/${name}?updateMask=content`, method: 'PATCH', body: JSON.stringify({ content }) },
-      { path: `/api/v1/${name}?updateMask=content`, method: 'PUT', body: JSON.stringify({ content }) },
-      { path: `/api/v1/${name}`, method: 'PATCH', body: JSON.stringify({ content }) }
+      { path: `/api/memos/${id}?updateMask=content`, method: 'PATCH', body: JSON.stringify({ content }) },
+      { path: `/api/memos/${id}`, method: 'PATCH', body: JSON.stringify({ content }) },
+      { path: `/api/v1/${name}?updateMask=content`, method: 'PATCH', body: JSON.stringify({ content }) }
     ];
+    let ok = false;
     for (const a of attempts) {
       let res;
       try {
@@ -1469,10 +1987,37 @@ export default class MemosSyncPlugin extends Plugin {
       }
       if (res.status >= 200 && res.status < 300) {
         const json = res.json as MemosWriteResponse | null;
-        if (json && typeof json === 'object' && (json.name || (json.memo && json.memo.name))) return true;
+        if (json && typeof json === 'object' && (json.name || (json.memo && json.memo.name))) { ok = true; break; }
       }
     }
-    return false;
+    if (ok && attachmentNames.length > 0) {
+      await this.setMemoAttachments(baseUrl, id, attachmentNames);
+    }
+    return ok;
+  }
+
+  /** Declaratively set the full attachment set for a memo (best-effort). */
+  private async setMemoAttachments(baseUrl: string, memoIdTail: string, attachmentNames: string[]): Promise<void> {
+    const name = `memos/${memoIdTail}`;
+    const body = JSON.stringify({ attachments: attachmentNames.map((n) => ({ name: n })) });
+    const attempts: { path: string; method: string }[] = [
+      { path: `/api/memos/${memoIdTail}/attachments`, method: 'PATCH' },
+      { path: `/api/v1/${name}/attachments`, method: 'PATCH' },
+      { path: `/api/v1/${name}/attachments?updateMask=attachments`, method: 'PATCH' }
+    ];
+    for (const a of attempts) {
+      try {
+        const res = await requestUrl({
+          url: `${baseUrl}${a.path}`,
+          method: a.method,
+          headers: { Authorization: `Bearer ${this.getAccessToken()}`, 'Content-Type': 'application/json' },
+          body
+        });
+        if (res.status >= 200 && res.status < 300) return;
+      } catch {
+        continue;
+      }
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -1576,6 +2121,10 @@ class MemosSyncSettingTab extends PluginSettingTab {
           {
             name: T.downloadAttachmentsName, desc: T.downloadAttachmentsDesc,
             control: { type: 'toggle', key: 'downloadAttachments' }
+          },
+          {
+            name: T.pushAttachmentsName, desc: T.pushAttachmentsDesc,
+            control: { type: 'toggle', key: 'pushAttachments' }
           }
         ]
       },
@@ -1785,6 +2334,12 @@ class MemosSyncSettingTab extends PluginSettingTab {
       .setDesc(T.downloadAttachmentsDesc)
       .addToggle((t) => t.setValue(this.plugin.settings.downloadAttachments)
         .onChange(async (v) => { this.plugin.settings.downloadAttachments = v; await this.plugin.saveSettings(); }));
+
+    new Setting(containerEl)
+      .setName(T.pushAttachmentsName)
+      .setDesc(T.pushAttachmentsDesc)
+      .addToggle((t) => t.setValue(this.plugin.settings.pushAttachments)
+        .onChange(async (v) => { this.plugin.settings.pushAttachments = v; await this.plugin.saveSettings(); }));
 
     this.renderMarkerSettings(containerEl);
 

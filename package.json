@@ -1,7 +1,7 @@
 {
   "name": "obsidian-memos-sync",
-  "version": "1.0.1",
-  "description": "Obsidian Sync Memos (supports latest /api/memos & legacy /api/v1) to Obsidian with non-destructive partial updates and attachment auto-download.",
+  "version": "1.0.2",
+  "description": "Sync self-hosted Memos with Obsidian: push local attachments, non-destructive marked-block updates, per-file or selection sync, and API auto-adaptation with URL fallback.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
