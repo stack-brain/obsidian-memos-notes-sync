@@ -3,7 +3,7 @@
   "name": "Memos Notes Sync",
   "version": "1.0.2",
   "minAppVersion": "1.8.7",
-  "description": "Sync self-hosted Memos with Obsidian: push local attachments, non-destructive marked-block updates, per-file or selection sync, and API auto-adaptation with URL fallback.",
+  "description": "Sync self-hosted Memos: push local attachments, non-destructive marked-block updates, per-file or selection sync, and API auto-adaptation with URL fallback.",
   "author": "stack-brain",
   "authorUrl": "https://github.com/stack-brain",
   "isDesktopOnly": false
