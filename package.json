@@ -1,6 +1,6 @@
 {
   "name": "obsidian-memos-sync",
-  "version": "1.0.2",
+  "version": "2.1.2",
   "description": "Sync self-hosted Memos: push local attachments, non-destructive marked-block updates, per-file or selection sync, and API auto-adaptation with URL fallback.",
   "main": "main.js",
   "scripts": {

@@ -60,7 +60,7 @@ Search for **Memos Notes Sync** in *Settings → Community plugins → Browse* a
 
 ### Manual install
 1. Download `main.js` and `manifest.json` from the latest release (add `styles.css` if present).
-2. Place them in `<your-vault>/.obsidian/plugins/memos-notes-sync/`.
+2. Place them in `.obsidian/plugins/memos-notes-sync/` inside your vault folder (for example `MyVault/.obsidian/plugins/memos-notes-sync/`).
 3. Enable **Memos Notes Sync** in *Settings → Community plugins*.
 
 ## Configuration

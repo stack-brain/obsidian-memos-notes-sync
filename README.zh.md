@@ -60,7 +60,7 @@
 
 ### 手动安装
 1. 从最新 Release 下载 `main.js` 与 `manifest.json`（若有 `styles.css` 也一并下载）。
-2. 放入 `<你的仓库>/.obsidian/plugins/memos-notes-sync/`。
+2. 放入仓库目录下的 `.obsidian/plugins/memos-notes-sync/` 中（例如 `MyVault/.obsidian/plugins/memos-notes-sync/`）。
 3. 在 *设置 → 第三方插件* 中启用 **Memos Notes Sync**。
 
 ## 配置

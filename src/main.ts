@@ -553,8 +553,7 @@ class ConfirmModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.createEl("h2", { text: this.title });
-    const p = contentEl.createEl("p", { text: this.body });
-    p.style.whiteSpace = "pre-wrap";
+    contentEl.createEl("p", { text: this.body, cls: "memos-sync-confirm-body" });
     const buttons = contentEl.createDiv({ cls: "modal-button-container" });
     buttons.createEl("button", { text: this.cancelText }).addEventListener("click", () => { this.answered = true; this.close(); this.resolve(false); });
     buttons.createEl("button", { text: this.okText, cls: "mod-cta" }).addEventListener("click", () => { this.answered = true; this.close(); this.resolve(true); });
@@ -699,8 +698,8 @@ export default class MemosSyncPlugin extends Plugin {
       const obj = JSON.parse(raw) as { byPath?: Record<string,string>; byNameSize?: Record<string,string> };
       this.attachmentByPath = new Map(Object.entries(obj.byPath || {}));
       this.attachmentByNameSize = new Map(Object.entries(obj.byNameSize || {}));
-    } catch (e) {
-      console.log("[MemosSync] load attachment map failed: " + String(e));
+    } catch {
+      // Ignore: a missing or unreadable map just starts empty.
     }
   }
 
@@ -709,8 +708,8 @@ export default class MemosSyncPlugin extends Plugin {
       const path = this.attachmentMapFile();
       const data = JSON.stringify({ byPath: Object.fromEntries(this.attachmentByPath), byNameSize: Object.fromEntries(this.attachmentByNameSize) }, null, 0);
       await this.app.vault.adapter.write(path, data);
-    } catch (e) {
-      console.log("[MemosSync] persist attachment map failed: " + String(e));
+    } catch {
+      // Ignore: a failed persist only loses the reuse cache, not data.
     }
   }
 
@@ -926,7 +925,7 @@ export default class MemosSyncPlugin extends Plugin {
     let mm: RegExpExecArray | null;
     while ((mm = refRe.exec(content || "")) !== null) referenced.add(mm[1]);
     // Rewrite referenced images to clean relative links.
-    const newContent = (content || "").replace(/!\[([^\]]*)\]\(\/file\/attachments\/([^)\s]+)\)/g, (full, alt, uid) => {
+    const newContent = (content || "").replace(/!\[([^\]]*)\]\(\/file\/attachments\/([^)\s]+)\)/g, (full: string, alt: string, uid: string) => {
       const attPath = uidToPath.get(uid);
       if (!attPath) return full;
       const rel = this.relNoteLink(notePath, attPath).replace(/ /g, "%20");
@@ -972,7 +971,7 @@ export default class MemosSyncPlugin extends Plugin {
    */
   private rebuildImage(content: string, basename: string, makeReplacement: (alt: string) => string): string {
     const enc = basename.replace(/ /g, "%20");
-    return content.replace(/!\[([^\]]*)\]\(([^)]*)\)[ \t]*(%%memos-att:[^%]*%%)?/g, (full, alt, path, marker) => {
+    return content.replace(/!\[([^\]]*)\]\(([^)]*)\)[ \t]*(%%memos-att:[^%]*%%)?/g, (full: string, alt: string, path: string, _marker: string) => {
       if (path.indexOf(basename) >= 0 || path.indexOf(enc) >= 0) {
         return makeReplacement((alt || "").trim());
       }
@@ -1030,7 +1029,7 @@ export default class MemosSyncPlugin extends Plugin {
       const af = this.app.vault.getAbstractFileByPath(cand);
       if (af instanceof TFile) return af;
     }
-    const resolved = this.app.metadataCache.getFirstLinkpathDest(cleaned, fromFile.path) as TFile | null;
+    const resolved = this.app.metadataCache.getFirstLinkpathDest(cleaned, fromFile.path);
     if (resolved instanceof TFile) return resolved;
     const lower = cleaned.toLowerCase();
     const byName = this.app.vault.getFiles().find((x) => x.name.toLowerCase() === lower || x.basename.toLowerCase() === lower);
@@ -1140,7 +1139,7 @@ export default class MemosSyncPlugin extends Plugin {
     let binary = '';
     const chunk = 0x8000;
     for (let i = 0; i < bytes.length; i += chunk) {
-      binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunk)) as unknown as number[]);
+      binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + chunk)));
     }
     return btoa(binary);
   }
@@ -1245,7 +1244,6 @@ export default class MemosSyncPlugin extends Plugin {
       memoContent = memoContent.replace(linkLineRe, "").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "");
     }
     if (stats.found > 0) {
-      console.log(`[MemosSync] attachments found=${stats.found} resolved=${stats.resolved} moved=${stats.moved} uploaded=${stats.uploaded} reused=${stats.reused} failed=${stats.failed}` + (this.lastUploadError ? ` | ${this.lastUploadError}` : ""));
       if (stats.failed > 0) {
         new Notice(`附件处理异常：识别 ${stats.found}，上传 ${stats.uploaded}，复用 ${stats.reused}，失败 ${stats.failed}` + (this.lastUploadError ? ` | ${this.lastUploadError}` : ""), 10000);
       }
