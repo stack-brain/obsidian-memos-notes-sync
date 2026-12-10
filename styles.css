@@ -3,3 +3,38 @@
 .memos-sync-confirm-body {
   white-space: pre-wrap;
 }
+
+/* Custom-render hosts mounted inside a settings item. The framework wraps each
+   definition in a horizontal row-flex `.setting-item`; neutralise that so the
+   accounts list / account detail page render full-width and stack vertically.
+   Doubling the class raises specificity above the framework's single-class rule
+   without resorting to `!important`. */
+.memos-sync-fullwidth.memos-sync-fullwidth {
+  display: block;
+  width: 100%;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+/* Global "sync markers" section: vertical, full-width stacking. */
+.memos-sync-marker-section.memos-sync-marker-section {
+  display: block;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.memos-sync-marker-section.memos-sync-marker-section > .setting-item {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+}
+.memos-sync-marker-section .setting-item-description {
+  white-space: normal;
+}
+
+/* Account detail-page header (back arrow + title). */
+.memos-sync-page-header button.clickable-icon {
+  font-size: 1.1em;
+  padding: 2px 8px;
+}

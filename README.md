@@ -4,13 +4,15 @@
 
 **Memos Notes Sync** is an Obsidian plugin that syncs your self-hosted [Memos](https://github.com/usememos/memos) into your vault as daily notes, and pushes your notes back as Memos — attachments included, with non-destructive updates that never touch the parts of a note you wrote yourself.
 
-It targets the calendar-versioned Memos (**26.x**, e.g. 26.11.0) REST API under `/api/*` (e.g. `/api/memos`, `/api/attachments`) and automatically falls back to the legacy `/api/v1/*` surface for older `0.x` servers.
+It supports both Memos API generations: the calendar-versioned **26.x** REST API under `/api/*` (e.g. `/api/memos`, `/api/attachments`) and the legacy **0.x** API under `/api/v1/*`. You pick the one your server uses **per account** in the settings (see "API version").
 
 > **Requirements**: Obsidian **1.8.7+**. On **1.13+** the settings panel uses the declarative API (searchable settings); on **1.8.7–1.12** it falls back to the classic settings layout — both are supported with one install.
 
 ## Highlights
 
-- **API auto-adaptation**: tries `/api/*` (Memos 26.x) first, then `/api/v1/*` (Memos 0.x). Responses are validated as real JSON, so an HTML page is never mistaken for an empty list, and `nextPageToken` pagination is followed to fetch every memo.
+- **Multiple accounts (sub-accounts)**: keep a personal Memos and a work Memos in one install — each with its own server URL, token and folders. Each account has a name (Chinese or English) to tell them apart; folder and name uniqueness are validated to prevent collisions.
+- **Per-note account routing**: when a note lives inside an account's target folder, sync/pull/push uses that account automatically (notices show the account name). If the note isn't in any account folder, the plugin asks which account to use (when more than one is enabled). Cross-account operations are blocked to avoid mistakes.
+- **Manual API version (modern / legacy)**: choose `/api/*` (Memos 26.x+) or `/api/v1/*` (older 0.x) per account. Requests go to exactly one surface, so a 404 from the wrong version is turned into a clear "API version mismatch" message instead of a silent retry. A built-in **Diagnose API connection** command reports which endpoints answer, and an optional **debug log** prints every request URL/status to the console.
 - **Primary / fallback URLs**: configure a public URL and a LAN/local fallback (e.g. `http://127.0.0.1:5230`); the plugin switches automatically when the primary is unreachable.
 - **Non-destructive sync blocks**: only the block delimited by customizable markers (default `<!-- MEMOS-SYNC-START -->` / `<!-- MEMOS-SYNC-END -->`) is updated — your own annotations elsewhere in the note are never overwritten.
 - **Bidirectional, per file**: pull the remote memos for a day into a note, or push a note back to Memos. Entries already carrying a `%%memos-id%%` are **updated in place** (no duplicates); new entries are created.
@@ -19,11 +21,16 @@ It targets the calendar-versioned Memos (**26.x**, e.g. 26.11.0) REST API under 
 
 ## Features in detail
 
+### Accounts (sub-accounts)
+- **Multiple independent accounts**: add as many Memos accounts as you like. Each account has its own server URL, fallback, access token, target folder, attachments folder and sync-days window. A personal vault folder and a work vault folder can each mirror a different Memos server.
+- **Account name & folder isolation**: each account has a name (Chinese or English) to tell them apart. Names must be unique (case-insensitive); target and attachments folders must not overlap between accounts.
+- **Automatic account routing**: a note under account A's target folder always syncs against account A. When no note is open or it belongs to no account, and more than one account is enabled, you are asked to pick an account. A note belonging to account A is never operated on with account B.
+- **Enable / disable / delete**: disabling an account keeps its config but excludes it from every operation; deleting (with confirmation) removes its config and stored secret but keeps the notes already synced in your vault.
+
 ### Sync & folders
 - **Optional date-folder layout**: a template such as `YYYY/MM` places each note under a dated subfolder; the file name is always `YYYY-MM-DD.md`. Tokens: `YYYY` `YY` `MM` `M` `DD` `D`. Leave empty for a flat folder layout.
-- **Sync days limit**: only sync memos created within the last *N* days (`0` = sync everything).
-- **Sync on startup**: optionally sync automatically a few seconds after Obsidian opens.
-- **Background sync interval**: periodically re-sync in the background (set `0` to disable).
+- **Sync days limit** (per account): only sync memos created within the last *N* days (`0` = sync everything).
+- **Sync on startup** / **Background sync interval** (global): sync all enabled accounts on a schedule.
 - **Per-day grouping**: memos are grouped by their creation date and written into the matching daily note, sorted by time; one note can hold many memos.
 
 ### Pull (Memos → note)
@@ -38,14 +45,14 @@ It targets the calendar-versioned Memos (**26.x**, e.g. 26.11.0) REST API under 
 - **Code-block & blank-line friendly**: content starting with a code fence is placed on its own line (not glued to the time prefix), and blank lines inside content are preserved.
 
 ### Attachments
-- **Download attachments** (pull): save remote images/files into a single fixed attachments folder and reference them with `![[file]]`-style links; works even when notes live in dated subfolders.
+- **Download attachments** (pull): save remote images/files into the account's attachments folder and reference them with `![[file]]`-style links; works even when notes live in dated subfolders.
 - **Push local attachments** (push): when pushing, move the note's local attachments into the attachments folder (Obsidian updates all links), upload them to Memos, and link them to the memo. The local note keeps local previews — no remote URL is written into your markdown.
-- **Stable mapping**: a side-car `attachment-map.json` records local→remote attachment ids (keyed by path and by name+size), so moved/renamed files are still recognized and never re-uploaded unnecessarily.
+- **Stable mapping**: attachments already uploaded are remembered, so moved/renamed files are still recognized and never re-uploaded unnecessarily.
 
 ### Markers
-- **Customizable markers**: enter only the inner comment text — the surrounding `<!--` / `-->` are added automatically.
+- **Global markers**: the start/end marker is configured **once** for all accounts — enter only the inner comment text, the surrounding `<!--` / `-->` are added automatically.
 - **Validation**: at least 10 characters, must contain at least one special character, must not contain `<`/`>` or comment-edge syntax; instant feedback on invalid input.
-- **Bulk rewrite on change**: changing a marker shows a confirmation dialog, then rewrites every `.md` under the target folder so existing sync blocks keep working (content between the markers is preserved).
+- **Bulk rewrite on change**: changing a marker shows a confirmation dialog, then rewrites every synced note under each account's target folders so existing sync blocks keep working — content between the markers is preserved. Other files are untouched, and all synced notes are converted regardless of the sync-days window.
 - **Reset to default** with one click.
 
 ### Server, auth & UI
@@ -65,30 +72,42 @@ Search for **Memos Notes Sync** in *Settings → Community plugins → Browse* a
 
 ## Configuration
 
-Open *Settings → Memos Notes Sync* and fill in:
+Open *Settings → Memos Notes Sync*. The page lists your **Memos accounts** (add / edit / enable / delete), followed by the **global sync markers** and **sync behavior**.
+
+### Per-account settings (opened via "Add account" / "Edit")
+
+| Setting | Description |
+| --- | --- |
+| **Account name** | Display name to tell accounts apart (e.g. `Personal` / `Work`). Must be unique. |
+| **Primary server URL** | Your Memos instance URL, e.g. `https://memos.example.com`. |
+| **Fallback server URL** | Local/LAN URL used if the primary is unreachable, e.g. `http://127.0.0.1:5230`. |
+| **Access token** | A Personal Access Token from *Memos → Settings → My Account*. Stored as a secret on Obsidian 1.11.4+. |
+| **API version** | Which Memos REST API this server uses: **Modern (/api)** for Memos 26.x+, or **Legacy (/api/v1)** for older 0.x servers. Pick wrong and requests 404 — run **Diagnose API connection** if unsure. |
+| **Target notes folder** | Where this account's daily Memos markdown files are saved. Must not overlap another account. |
+| **Date folder format** | Subfolder template only (`YYYY YY MM M DD D`); file name stays `YYYY-MM-DD.md`. Empty = flat. |
+| **Attachments folder** | Where this account's attachments are stored (its own folder; not shared). |
+| **Download attachments** | Auto-download images/files and link them on pull. |
+| **Push local attachments** | Move + upload local attachments when pushing a note. |
+| **Sync days limit** | Only sync the last *N* days (`0` = all). |
+
+### Global settings
 
 | Section | Setting | Description |
 | --- | --- | --- |
-| Server connection | **Primary server URL** | Your Memos instance URL, e.g. `https://memos.example.com`. |
-| | **Fallback server URL** | Local/LAN URL used if the primary is unreachable, e.g. `http://127.0.0.1:5230`. |
-| | **Access token** | A Personal Access Token from *Memos → Settings → My Account*. Stored as a secret on Obsidian 1.11.4+. |
-| Storage & folders | **Target notes folder** | Where daily Memos markdown files are saved. |
-| | **Date folder format** | Subfolder template only (`YYYY YY MM M DD D`); file name stays `YYYY-MM-DD.md`. Empty = flat. |
-| | **Attachments folder** | Where downloaded/uploaded attachments are stored (single fixed folder). |
-| | **Download attachments** | Auto-download images/files and link them on pull. |
-| | **Push local attachments** | Move + upload local attachments when pushing a note. |
-| Sync markers | **Start / End marker** | Inner text of the sync block delimiters (delimiters auto-added). |
+| Sync markers | **Start / End marker** | Inner text of the sync block delimiters (delimiters auto-added); shared by all accounts. |
 | | **Reset markers** | Restore the defaults. |
-| Sync behavior | **Sync days limit** | Only sync the last *N* days (`0` = all). |
-| | **Sync on startup** | Sync automatically shortly after Obsidian opens. |
-| | **Background sync interval** | Minutes between periodic syncs (`0` = disabled). |
+| Sync behavior | **Sync on startup** | Sync all enabled accounts shortly after Obsidian opens. |
+| | **Background sync interval** | Minutes between periodic syncs of all enabled accounts (`0` = disabled). |
+| | **Debug logging** | Print every Memos request URL/status to the developer console (default off) — useful for diagnosing 404s. |
 
 ## Usage
 
-- **Sync everything**: click the ribbon icon or run **Sync Memos now**.
-- **Pull a day**: open a daily note and run **Pull this file (Memos → note)**, or right-click it → *Memos: pull this file*.
+- **Sync everything (all accounts)**: run **Sync all Memos accounts**, or click the ribbon icon / **Sync Memos now** to sync the account matching the current note (or pick one).
+- **Pull a day**: open a daily note and run **Pull this file (Memos → note)**, or right-click it → *Memos: pull this file*. The owning account is used automatically.
 - **Push a note**: run **Push this file to Memos (note → Memos)**, or right-click → *Memos: push this file*.
 - **Push just part of a note**: select text, then **Push selection to Memos** (or right-click → *Memos: push selection*).
+- **Manage accounts**: *Settings → Memos Notes Sync* → add/edit/enable/delete accounts. Notices show the account name in brackets, e.g. `[Work] Pulling ...`.
+- **Getting 404s / wrong server version?**: run **Diagnose API connection (print request URLs)** from the command palette — it reports the status of both `/api` and `/api/v1` for the current account so you can pick the right **API version**, or enable **Debug logging** to see every request URL.
 
 The synced block in a note looks like this:
 
@@ -104,7 +123,13 @@ Each synced entry carries a hidden `%%memos-id:…%%` so later pushes update the
 
 ## Settings UI
 
-![Settings UI](docs/images/settings-en.png)
+Accounts overview (add / edit / enable, plus global markers & sync behavior):
+
+![Accounts overview](docs/images/settings-list-en.png)
+
+Editing a single account:
+
+![Account edit page](docs/images/account-edit-en.png)
 
 ## Development
 

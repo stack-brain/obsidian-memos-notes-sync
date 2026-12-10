@@ -145,6 +145,67 @@ interface I18n {
   noticeInvalidMarker: (e: string) => string;
   noticeMarkerCancelled: string;
   noticeMigrationFailed: (e: string) => string;
+  // ---- multi-account additions ----
+  cmdSyncAll: string;
+  cmdDiag: string;
+  debugLogName: string;
+  debugLogDesc: string;
+  defaultAccountName: string;
+  pickForSync: string;
+  pickForPull: string;
+  pickForPush: string;
+  noticeSyncingFor: (name: string) => string;
+  noticeSyncCompleteFor: (name: string, n: number) => string;
+  noticeSyncFailedFor: (name: string, e: string) => string;
+  noticeNoMemosRangeFor: (name: string) => string;
+  noticeNoServerMemosFor: (name: string) => string;
+  noticeMissingConfigFor: (name: string) => string;
+  noticeAuthFailedFor: (name: string, status: number) => string;
+  noticePullingFor: (name: string, file: string) => string;
+  noticePullNoMemosFor: (name: string, file: string) => string;
+  noticePulledFor: (name: string, n: number, file: string) => string;
+  noticePullFailedFor: (name: string, e: string) => string;
+  noticePushedFor: (name: string, created: number, updated: number, file: string, skipped: number) => string;
+  noticePushedSelectionFor: (name: string, file: string) => string;
+  noticeCrossAccountDenied: (target: string, owner: string) => string;
+  noticeNoEnabledAccount: string;
+  noticeBusyLater: (name: string) => string;
+  noticeAlreadyRunning: (name: string) => string;
+  noticeAlreadyQueued: (name: string) => string;
+  noticeQueued: (name: string, pending: number) => string;
+  // account pick / edit / manage
+  pickAccountTitle: (intent: string) => string;
+  pickAccountCancel: string;
+  accountSectionHeading: string;
+  accountAddButton: string;
+  accountEditButton: string;
+  accountDeleteButton: string;
+  accountEnableLabel: string;
+  accountEmptyHint: string;
+  accountFieldName: string;
+  accountFieldNameDesc: string;
+  apiFlavorName: string;
+  apiFlavorDesc: string;
+  apiFlavorModern: string;
+  apiFlavorV1: string;
+  errWrongApiVersion: string;
+  accountSaveButton: string;
+  accountCancelButton: string;
+  accountEditNewTitle: string;
+  accountEditTitle: (name: string) => string;
+  accountBackButton: string;
+  accountDeleteTitle: string;
+  accountDeleteBody: (name: string) => string;
+  accountDeleteOk: string;
+  accountDeleteCancel: string;
+  accountDeleted: (name: string) => string;
+  accountSaved: (name: string) => string;
+  errAccountNameEmpty: string;
+  errAccountNameDup: (name: string) => string;
+  errAccountFolderDup: (folder: string, owner: string) => string;
+  errAccountAttachDup: (folder: string, owner: string) => string;
+  errAccountFolderEmpty: string;
+  diagBtnActive: string;
 }
 
 const EN: I18n = {
@@ -240,7 +301,67 @@ const EN: I18n = {
   noticeMarkersUpdated: (n, root) => `Markers updated in ${n} file(s) under "${root}".`,
   noticeInvalidMarker: (e) => `Invalid marker: ${e}`,
   noticeMarkerCancelled: 'Marker change cancelled.',
-  noticeMigrationFailed: (e) => `Marker migration failed: ${e}`
+  noticeMigrationFailed: (e) => `Marker migration failed: ${e}`,
+  // ---- multi-account additions ----
+  cmdSyncAll: 'Sync all Memos accounts',
+  cmdDiag: 'Diagnose API connection (print request URLs)',
+  debugLogName: 'Debug logging',
+  debugLogDesc: 'Print every Memos request URL/status to the developer console (default off). Turn on to diagnose 404s.',
+  defaultAccountName: 'Default',
+  pickForSync: 'sync',
+  pickForPull: 'pull',
+  pickForPush: 'push',
+  noticeSyncingFor: (name) => `[${name}] Syncing Memos...`,
+  noticeSyncCompleteFor: (name, n) => `[${name}] Memos sync complete (${n} items).`,
+  noticeSyncFailedFor: (name, e) => `[${name}] Memos sync failed: ${e}`,
+  noticeNoMemosRangeFor: (name) => `[${name}] No Memos found within the selected time range.`,
+  noticeNoServerMemosFor: (name) => `[${name}] The server returned 0 Memos: either the account has no Memos, or the access token is invalid.`,
+  noticeMissingConfigFor: (name) => `[${name}] Please set this account's server URL and Access token in settings first.`,
+  noticeAuthFailedFor: (name, status) => `[${name}] Authentication failed (HTTP ${status}). The Access token is invalid, expired, or lacks permission.`,
+  noticePullingFor: (name, file) => `[${name}] Pulling ${file}...`,
+  noticePullNoMemosFor: (name, file) => `[${name}] No Memos found for ${file} (with current folder format).`,
+  noticePulledFor: (name, n, file) => `[${name}] Pulled ${n} day(s) into ${file}.`,
+  noticePullFailedFor: (name, e) => `[${name}] Pull failed: ${e}`,
+  noticePushedFor: (name, created, updated, file, skipped) => `[${name}] Pushed from ${file}: ${created} new, ${updated} updated${skipped ? `, ${skipped} skipped` : ''}.`,
+  noticePushedSelectionFor: (name, file) => `[${name}] Pushed the selected text from ${file}.`,
+  noticeCrossAccountDenied: (target, owner) => `This note belongs to Memos "${owner}" — cannot operate with "${target}". Open a note under "${target}"'s folder, or use the matching account.`,
+  noticeNoEnabledAccount: 'No enabled Memos account. Please add or enable an account in settings.',
+  noticeBusyLater: (name) => `[${name}] Another sync is running, please try again shortly.`,
+  noticeAlreadyRunning: (name) => `[${name}] This operation is already running.`,
+  noticeAlreadyQueued: (name) => `[${name}] This operation is already queued.`,
+  noticeQueued: (name, pending) => `[${name}] Queued — ${pending} task(s) ahead.`,
+  pickAccountTitle: (intent) => `Which Memos account do you want to ${intent}?`,
+  pickAccountCancel: 'Cancel',
+  accountSectionHeading: 'Memos accounts',
+  accountAddButton: 'Add account',
+  accountEditButton: 'Edit',
+  accountDeleteButton: 'Delete',
+  accountEnableLabel: 'Enabled',
+  accountEmptyHint: 'No account yet. Click "Add account" to create your first Memos account.',
+  accountFieldName: 'Account name',
+  apiFlavorName: 'API version',
+  apiFlavorDesc: 'Which Memos REST API this server uses. Choose Modern (/api) for Memos 26.x+, or Legacy (/api/v1) for older 0.x servers. Pick wrong and requests 404 — use "Diagnose API connection" if unsure.',
+  apiFlavorModern: 'Modern (/api, 26.x+)',
+  apiFlavorV1: 'Legacy (/api/v1, 0.x)',
+  errWrongApiVersion: 'API version mismatch — the endpoint was not found (404). Open the account settings and switch "API version" between Modern (/api) and Legacy (/api/v1).',
+  accountFieldNameDesc: 'A display name to tell accounts apart (e.g. Personal / Work). Must be unique.',
+  accountSaveButton: 'Save',
+  accountCancelButton: 'Cancel',
+  accountEditNewTitle: 'Add Memos account',
+  accountEditTitle: (name) => `Edit account: ${name}`,
+  accountBackButton: 'Back',
+  accountDeleteTitle: 'Delete account?',
+  accountDeleteBody: (name) => `Delete Memos account "${name}"? Its configuration and attachment map will be removed. Notes already synced in your vault are kept. This cannot be undone.`,
+  accountDeleteOk: 'Delete account',
+  accountDeleteCancel: 'Cancel',
+  accountDeleted: (name) => `Account "${name}" deleted.`,
+  accountSaved: (name) => `Account "${name}" saved.`,
+  errAccountNameEmpty: 'Account name cannot be empty.',
+  errAccountNameDup: (name) => `An account named "${name}" already exists.`,
+  errAccountFolderDup: (folder, owner) => `Target folder "${folder}" is already used by account "${owner}".`,
+  errAccountAttachDup: (folder, owner) => `Attachments folder "${folder}" is already used by account "${owner}".`,
+  errAccountFolderEmpty: 'Target notes folder cannot be empty.',
+  diagBtnActive: 'Run'
 };
 
 const ZH: I18n = {
@@ -334,13 +455,87 @@ const ZH: I18n = {
   noticeMarkersUpdated: (n, root) => `已在「${root}」下更新 ${n} 个文件的标记。`,
   noticeInvalidMarker: (e) => `标记无效：${e}`,
   noticeMarkerCancelled: '已取消更改标记。',
-  noticeMigrationFailed: (e) => `标记迁移失败：${e}`
+  noticeMigrationFailed: (e) => `标记迁移失败：${e}`,
+  // ---- 多账号 ----
+  cmdSyncAll: '同步所有 Memos 账号',
+  cmdDiag: '诊断 API 连接（打印请求 URL）',
+  debugLogName: '调试日志',
+  debugLogDesc: '把每个 Memos 请求的 URL/状态打印到开发者控制台（默认关闭）。排查 404 时打开。',
+  defaultAccountName: '默认',
+  pickForSync: '同步',
+  pickForPull: '拉取',
+  pickForPush: '推送',
+  noticeSyncingFor: (name) => `【${name}】正在同步 Memos…`,
+  noticeSyncCompleteFor: (name, n) => `【${name}】Memos 同步完成（${n} 条）。`,
+  noticeSyncFailedFor: (name, e) => `【${name}】Memos 同步失败：${e}`,
+  noticeNoMemosRangeFor: (name) => `【${name}】所选时间范围内未找到 Memos。`,
+  noticeNoServerMemosFor: (name) => `【${name}】服务器返回 0 条 Memos：可能该账号里没有 Memo，也可能访问令牌无效。`,
+  noticeMissingConfigFor: (name) => `【${name}】请先在设置中填写该账号的服务器地址与访问令牌。`,
+  noticeAuthFailedFor: (name, status) => `【${name}】鉴权失败（HTTP ${status}）。访问令牌无效、已过期或无权限。`,
+  noticePullingFor: (name, file) => `【${name}】正在拉取 ${file}…`,
+  noticePullNoMemosFor: (name, file) => `【${name}】未找到 ${file} 对应的 Memos（按当前目录格式）。`,
+  noticePulledFor: (name, n, file) => `【${name}】已拉取 ${n} 天内容到 ${file}。`,
+  noticePullFailedFor: (name, e) => `【${name}】拉取失败：${e}`,
+  noticePushedFor: (name, created, updated, file, skipped) => `【${name}】已同步 ${file}：新增 ${created} 条、更新 ${updated} 条${skipped ? `（跳过 ${skipped} 条）` : ''}。`,
+  noticePushedSelectionFor: (name, file) => `【${name}】已推送 ${file} 中选中的内容。`,
+  noticeCrossAccountDenied: (target, owner) => `该笔记属于 Memos「${owner}」，不能对「${target}」操作。请打开「${target}」目录下的笔记，或改用对应账号。`,
+  noticeNoEnabledAccount: '没有已启用的 Memos 账号，请先在设置中添加或启用账号。',
+  noticeBusyLater: (name) => `【${name}】有任务正在运行，请稍后再试。`,
+  noticeAlreadyRunning: (name) => `【${name}】该操作正在运行中。`,
+  noticeAlreadyQueued: (name) => `【${name}】该操作已在队列中。`,
+  noticeQueued: (name, pending) => `【${name}】已加入队列——前面还有 ${pending} 个任务。`,
+  pickAccountTitle: (intent) => `请选择要${intent}的 Memos 账号`,
+  pickAccountCancel: '取消',
+  accountSectionHeading: 'Memos 账号',
+  accountAddButton: '添加账号',
+  accountEditButton: '编辑',
+  accountDeleteButton: '删除',
+  accountEnableLabel: '启用',
+  accountEmptyHint: '还没有账号。点击「添加账号」创建第一个 Memos 账号。',
+  accountFieldName: '账号名称',
+  apiFlavorName: 'API 版本',
+  apiFlavorDesc: '该服务器使用哪套 Memos REST 接口。Memos 26.x+ 选「现代（/api）」，老 0.x 服务器选「旧版（/api/v1）」。选错会 404——不确定时用命令「诊断 API 连接」。',
+  apiFlavorModern: '现代（/api，26.x+）',
+  apiFlavorV1: '旧版（/api/v1，0.x）',
+  errWrongApiVersion: 'API 版本不匹配——接口未找到（404）。请在账号设置里把「API 版本」在现代（/api）与旧版（/api/v1）之间切换。',
+  accountFieldNameDesc: '用于区分账号的显示名（如：个人 / 工作），必须唯一。',
+  accountSaveButton: '保存',
+  accountCancelButton: '取消',
+  accountEditNewTitle: '添加 Memos 账号',
+  accountEditTitle: (name) => `编辑账号：${name}`,
+  accountBackButton: '返回',
+  accountDeleteTitle: '删除账号？',
+  accountDeleteBody: (name) => `确定删除 Memos 账号「${name}」？该账号的配置与附件映射会被移除。仓库中已同步的笔记会保留。此操作无法撤销。`,
+  accountDeleteOk: '删除账号',
+  accountDeleteCancel: '取消',
+  accountDeleted: (name) => `已删除账号「${name}」。`,
+  accountSaved: (name) => `已保存账号「${name}」。`,
+  errAccountNameEmpty: '账号名称不能为空。',
+  errAccountNameDup: (name) => `已存在名为「${name}」的账号。`,
+  errAccountFolderDup: (folder, owner) => `目标笔记目录「${folder}」已被账号「${owner}」使用。`,
+  errAccountAttachDup: (folder, owner) => `附件目录「${folder}」已被账号「${owner}」使用。`,
+  errAccountFolderEmpty: '目标笔记目录不能为空。',
+  diagBtnActive: '执行'
 };
 
 const LANG: Lang = detectLang();
 const T: I18n = LANG === 'zh' ? ZH : EN;
 
-interface MemosSyncSettings {
+/** Which REST API surface a Memos account speaks. See MemosAccount.apiFlavor. */
+type ApiFlavor = 'modern' | 'v1';
+
+/**
+ * One Memos account (sub-account). Each holds a complete, independent config so
+ * a personal Memos and a work Memos can write to different folders on possibly
+ * different servers without interfering.
+ */
+interface MemosAccount {
+  /** Immutable internal id (randomUUID). Keys attachment maps / run locks. */
+  id: string;
+  /** User-visible name (Chinese or English). Must be unique (case-insensitive). */
+  name: string;
+  /** Disabled accounts keep their config but are excluded from every operation. */
+  enabled: boolean;
   primaryUrl: string;
   fallbackUrl: string;
   accessToken: string;
@@ -348,18 +543,36 @@ interface MemosSyncSettings {
   attachmentsFolder: string;
   syncDaysLimit: number;
   downloadAttachments: boolean;
-  syncOnStartup: boolean;
-  autoSyncInterval: number;
-  // New: internal content of markers, WITHOUT the surrounding <!-- and -->.
-  startMarker: string;
-  endMarker: string;
-  // New: optional date-folder format template (e.g. "YYYY/MM"). Empty = flat.
   dateFolderFormat: string;
-  // Push local attachments to Memos when pushing notes.
   pushAttachments: boolean;
+  /**
+   * Which REST API surface this account speaks (MANUAL choice, no auto-detect).
+   *  - 'modern' : /api/* (Memos 26.x+); /api/v1 is gone there.
+   *  - 'v1'     : /api/v1/* (legacy 0.0.x/0.2x servers).
+   */
+  apiFlavor: ApiFlavor;
 }
 
-const DEFAULT_SETTINGS: MemosSyncSettings = {
+interface MemosSyncSettings {
+  /** Schema version for migration. 1 (legacy single-account) -> 2 (multi). */
+  schemaVersion: number;
+  accounts: MemosAccount[];
+  /**
+   * GLOBAL sync markers (shared by every account). Internal = inner text only;
+   * the <!-- --> delimiters are added by the plugin. A marker change rewrites
+   * every .md file under EACH account's targetFolder.
+   */
+  startMarker: string;
+  endMarker: string;
+  // Global (NOT per-account): startup sync + background interval apply to every
+  // enabled account (run one after another via the serial queue).
+  syncOnStartup: boolean;
+  autoSyncInterval: number;
+  /** Print every request URL/status to the console (diagnostics). Default off. */
+  debugLog: boolean;
+}
+
+const DEFAULT_ACCOUNT_FIELDS = {
   primaryUrl: '',
   fallbackUrl: '',
   accessToken: '',
@@ -367,12 +580,38 @@ const DEFAULT_SETTINGS: MemosSyncSettings = {
   attachmentsFolder: 'Attachments',
   syncDaysLimit: 30,
   downloadAttachments: true,
-  syncOnStartup: true,
-  autoSyncInterval: 0,
+  dateFolderFormat: '',
+  pushAttachments: true,
+  apiFlavor: 'v1' as ApiFlavor
+};
+
+function makeAccountId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch { /* fall through */ }
+  return `acc_${Date.now()}_${Math.floor(Math.random() * 1e9)}`;
+}
+
+function newAccount(name: string, overrides: Partial<MemosAccount> = {}): MemosAccount {
+  return {
+    id: makeAccountId(),
+    name,
+    enabled: true,
+    ...DEFAULT_ACCOUNT_FIELDS,
+    ...overrides
+  };
+}
+
+const DEFAULT_SETTINGS: MemosSyncSettings = {
+  schemaVersion: 2,
+  accounts: [],
   startMarker: DEFAULT_START_MARKER,
   endMarker: DEFAULT_END_MARKER,
-  dateFolderFormat: '',
-  pushAttachments: true
+  syncOnStartup: true,
+  autoSyncInterval: 0,
+  debugLog: false
 };
 
 interface MemoAttachment {
@@ -561,10 +800,43 @@ class ConfirmModal extends Modal {
   onClose() { this.contentEl.empty(); if (!this.answered) this.resolve(false); }
 }
 
+/** Modal that lets the user pick which account an operation should use. */
+class AccountPickModal extends Modal {
+  private intent: string;
+  private accounts: MemosAccount[];
+  private resolve: (acc: MemosAccount | null) => void;
+  private answered = false;
+  constructor(app: App, intent: string, accounts: MemosAccount[], resolve: (acc: MemosAccount | null) => void) {
+    super(app);
+    this.intent = intent; this.accounts = accounts; this.resolve = resolve;
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.createEl('h2', { text: T.pickAccountTitle(this.intent) });
+    for (const acc of this.accounts) {
+      const row = contentEl.createDiv({ cls: 'memos-sync-account-pick-row' });
+      row.setCssStyles({ padding: '8px', cursor: 'pointer' });
+      row.createDiv({ text: acc.name }).setCssStyles({ fontWeight: '600' });
+      if (acc.targetFolder) row.createDiv({ text: acc.targetFolder, cls: 'setting-item-description' });
+      row.addEventListener('click', () => { this.answered = true; this.close(); this.resolve(acc); });
+    }
+    const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
+    buttons.createEl('button', { text: T.pickAccountCancel }).addEventListener('click', () => { this.answered = true; this.close(); this.resolve(null); });
+  }
+  onClose() { this.contentEl.empty(); if (!this.answered) this.resolve(null); }
+}
+
 // ---------------------------------------------------------------------------
 
 export default class MemosSyncPlugin extends Plugin {
   settings: MemosSyncSettings;
+  /**
+   * The currently-active account whose fields the sync/push/pull code reads via
+   * `this.active`. Set at the start of each operation inside withAccount() and
+   * restored afterwards. A single serial queue guarantees only one operation
+   * runs at a time, so this field never gets clobbered by a concurrent task.
+   */
+  active: MemosAccount;
   private intervalId: number | null = null;
   /** Session cache: local file version -> uploaded Memos attachment name. */
   private attachmentUploadCache = new Map<string, string>();
@@ -574,13 +846,23 @@ export default class MemosSyncPlugin extends Plugin {
    * Attachment map (Plan A): maps a local attachment to its Memos attachment
    * name ("attachments/<uid>"). NOT stored in note text, so it cannot be lost
    * by editing the note. Keys: vault-relative path AND name+size fallback.
+   *
+   * PER-ACCOUNT: different Memos servers have independent attachment uid
+   * namespaces, so a global map would make account A think a file is already
+   * uploaded to server B. These two maps hold the CURRENT account's data; they
+   * are swapped in/out by withAccount() and persisted to attachment-map.<id>.json.
    */
   private attachmentByPath = new Map<string, string>();
   private attachmentByNameSize = new Map<string, string>();
 
+  // ----- serial task queue (one operation at a time across all accounts) -----
+  private isSyncing = false;
+  private runningLabel = '';
+  private runningAccountId: string | null = null;
+  private pendingQueue: { acc: MemosAccount; label: string; task: () => Promise<void> }[] = [];
+
   async onload() {
     await this.loadSettings();
-    await this.loadAttachmentMap();
 
     this.addRibbonIcon('refresh-cw', T.ribbonSync, async () => {
       await this.syncMemos(true);
@@ -591,6 +873,19 @@ export default class MemosSyncPlugin extends Plugin {
       callback: async () => {
         await this.syncMemos(true);
       }
+    });
+    // Sync every enabled account, one after another through the queue.
+    this.addCommand({
+      id: 'sync-all-accounts',
+      name: T.cmdSyncAll,
+      callback: async () => {
+        await this.syncAllAccounts();
+      }
+    });
+    this.addCommand({
+      id: 'diag-api',
+      name: T.cmdDiag,
+      callback: async () => { await this.runApiDiagnostics(); }
     });
 
     // --- Single file commands (forward = pull, reverse = push) ---
@@ -648,8 +943,8 @@ export default class MemosSyncPlugin extends Plugin {
 
     this.addSettingTab(new MemosSyncSettingTab(this.app, this));
 
-    if (this.settings.syncOnStartup && this.settings.primaryUrl && this.getAccessToken()) {
-      window.setTimeout(() => { void this.syncMemos(false); }, 4000);
+    if (this.settings.syncOnStartup) {
+      window.setTimeout(() => { void this.syncAllAccounts(); }, 4000);
     }
     this.setupAutoSyncInterval();
   }
@@ -665,18 +960,83 @@ export default class MemosSyncPlugin extends Plugin {
     }
     if (this.settings.autoSyncInterval > 0) {
       this.intervalId = window.setInterval(() => {
-        void this.syncMemos(false);
+        void this.syncAllAccounts();
       }, this.settings.autoSyncInterval * 60 * 1000);
       this.registerInterval(this.intervalId);
     }
   }
 
   async loadSettings() {
-    const stored = (await this.loadData()) as Partial<MemosSyncSettings> | null;
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, stored);
-    // Guard against empty/corrupt markers loaded from older data.json.
-    if (!this.settings.startMarker) this.settings.startMarker = DEFAULT_START_MARKER;
-    if (!this.settings.endMarker) this.settings.endMarker = DEFAULT_END_MARKER;
+    const stored = (await this.loadData()) as Partial<MemosSyncSettings> & Record<string, unknown> | null;
+    const raw: Record<string, unknown> = stored || {};
+
+    // Pick global markers from the best available source: an explicit global
+    // value, else the first account's legacy per-account markers, else defaults.
+    const rawAccounts = Array.isArray(raw.accounts) ? (raw.accounts as Record<string, unknown>[]) : [];
+    const firstAccMarkers = rawAccounts.find((a) => typeof a.startMarker === 'string' && a.startMarker.length > 0);
+    const globalStart = (typeof raw.startMarker === 'string' && raw.startMarker.length > 0)
+      ? raw.startMarker
+      : (firstAccMarkers && typeof firstAccMarkers.startMarker === 'string' ? firstAccMarkers.startMarker : DEFAULT_START_MARKER);
+    const globalEnd = (typeof raw.endMarker === 'string' && raw.endMarker.length > 0)
+      ? raw.endMarker
+      : (firstAccMarkers && typeof firstAccMarkers.endMarker === 'string' ? firstAccMarkers.endMarker : DEFAULT_END_MARKER);
+
+    // ---- migrate legacy single-account config (schemaVersion 1 -> 2) ----
+    if (raw.schemaVersion !== 2 || !Array.isArray(raw.accounts)) {
+      const legacy = raw;
+      const migrated: MemosSyncSettings = {
+        schemaVersion: 2,
+        accounts: [],
+        startMarker: globalStart,
+        endMarker: globalEnd,
+        syncOnStartup: typeof legacy.syncOnStartup === 'boolean' ? legacy.syncOnStartup : DEFAULT_SETTINGS.syncOnStartup,
+        autoSyncInterval: typeof legacy.autoSyncInterval === 'number' ? legacy.autoSyncInterval : DEFAULT_SETTINGS.autoSyncInterval,
+        debugLog: typeof legacy.debugLog === 'boolean' ? legacy.debugLog : DEFAULT_SETTINGS.debugLog
+      };
+      // Only synthesise a "默认" account if there is actual legacy config to move.
+      const hasLegacyConfig = typeof legacy.primaryUrl === 'string' && legacy.primaryUrl.length > 0
+        || typeof legacy.accessToken === 'string' && legacy.accessToken.length > 0;
+      if (hasLegacyConfig) {
+        migrated.accounts.push(newAccount(T.defaultAccountName, {
+          primaryUrl: (typeof legacy.primaryUrl === 'string' ? legacy.primaryUrl : '') || '',
+          fallbackUrl: (typeof legacy.fallbackUrl === 'string' ? legacy.fallbackUrl : '') || '',
+          accessToken: (typeof legacy.accessToken === 'string' ? legacy.accessToken : '') || '',
+          targetFolder: (typeof legacy.targetFolder === 'string' ? legacy.targetFolder : '') || DEFAULT_ACCOUNT_FIELDS.targetFolder,
+          attachmentsFolder: (typeof legacy.attachmentsFolder === 'string' ? legacy.attachmentsFolder : '') || DEFAULT_ACCOUNT_FIELDS.attachmentsFolder,
+          syncDaysLimit: typeof legacy.syncDaysLimit === 'number' ? legacy.syncDaysLimit : DEFAULT_ACCOUNT_FIELDS.syncDaysLimit,
+          downloadAttachments: typeof legacy.downloadAttachments === 'boolean' ? legacy.downloadAttachments : DEFAULT_ACCOUNT_FIELDS.downloadAttachments,
+          pushAttachments: typeof legacy.pushAttachments === 'boolean' ? legacy.pushAttachments : DEFAULT_ACCOUNT_FIELDS.pushAttachments,
+          dateFolderFormat: (typeof legacy.dateFolderFormat === 'string' ? legacy.dateFolderFormat : '') || ''
+        }));
+      }
+      this.settings = migrated;
+      await this.saveSettings();
+    } else {
+      this.settings = {
+        schemaVersion: 2,
+        accounts: rawAccounts.map((a) => this.normalizeAccount(a as Partial<MemosAccount>)),
+        startMarker: globalStart,
+        endMarker: globalEnd,
+        syncOnStartup: typeof raw.syncOnStartup === 'boolean' ? raw.syncOnStartup : DEFAULT_SETTINGS.syncOnStartup,
+        autoSyncInterval: typeof raw.autoSyncInterval === 'number' ? raw.autoSyncInterval : DEFAULT_SETTINGS.autoSyncInterval,
+        debugLog: typeof raw.debugLog === 'boolean' ? raw.debugLog : DEFAULT_SETTINGS.debugLog
+      };
+    }
+    // Ensure a projection exists so code touching this.active never sees undefined.
+    this.active = this.settings.accounts[0] || newAccount(T.defaultAccountName);
+  }
+
+  /** Fill any missing fields on an account loaded from disk (forward-compat). */
+  private normalizeAccount(a: Partial<MemosAccount>): MemosAccount {
+    const base = newAccount(a.name || T.defaultAccountName);
+    // Older v2 data may still carry per-account markers; they are dropped here
+    // (markers are now global) and hoisted in loadSettings().
+    const merged: MemosAccount = { ...base, ...a, id: a.id || base.id };
+    delete (merged as unknown as Record<string, unknown>).startMarker;
+    delete (merged as unknown as Record<string, unknown>).endMarker;
+    // Older accounts may have no apiFlavor or a legacy 'auto'; default to 'v1'.
+    if (merged.apiFlavor !== 'modern' && merged.apiFlavor !== 'v1') merged.apiFlavor = 'v1';
+    return merged;
   }
 
   async saveSettings() {
@@ -684,15 +1044,27 @@ export default class MemosSyncPlugin extends Plugin {
     this.setupAutoSyncInterval();
   }
 
-  // ----- attachment map (Plan A): persisted outside the note text -----
-  private attachmentMapFile(): string {
-    const dir = this.manifest.dir || `.obsidian/plugins/${this.manifest.id}`;
-    return `${dir}/attachment-map.json`;
+  /** All accounts that are enabled (participate in operations). */
+  enabledAccounts(): MemosAccount[] {
+    return this.settings.accounts.filter((a) => a.enabled);
   }
 
-  private async loadAttachmentMap(): Promise<void> {
+  getAccountById(id: string): MemosAccount | undefined {
+    return this.settings.accounts.find((a) => a.id === id);
+  }
+
+  // ----- attachment map (Plan A): persisted outside the note text, per account -----
+  private attachmentMapFile(accountId?: string): string {
+    const dir = this.manifest.dir || `.obsidian/plugins/${this.manifest.id}`;
+    const suffix = accountId ? `.${accountId}` : '';
+    return `${dir}/attachment-map${suffix}.json`;
+  }
+
+  private async loadAttachmentMap(accountId?: string): Promise<void> {
+    this.attachmentByPath = new Map<string, string>();
+    this.attachmentByNameSize = new Map<string, string>();
     try {
-      const path = this.attachmentMapFile();
+      const path = this.attachmentMapFile(accountId);
       if (!(await this.app.vault.adapter.exists(path))) return;
       const raw = await this.app.vault.adapter.read(path);
       const obj = JSON.parse(raw) as { byPath?: Record<string,string>; byNameSize?: Record<string,string> };
@@ -705,12 +1077,143 @@ export default class MemosSyncPlugin extends Plugin {
 
   private async persistAttachmentMap(): Promise<void> {
     try {
-      const path = this.attachmentMapFile();
+      const path = this.attachmentMapFile(this.active ? this.active.id : undefined);
       const data = JSON.stringify({ byPath: Object.fromEntries(this.attachmentByPath), byNameSize: Object.fromEntries(this.attachmentByNameSize) }, null, 0);
       await this.app.vault.adapter.write(path, data);
     } catch {
       // Ignore: a failed persist only loses the reuse cache, not data.
     }
+  }
+
+  // -----------------------------------------------------------------------
+  // Account resolution + serial task queue.
+  // -----------------------------------------------------------------------
+
+  /**
+   * Run `task` with the given account projected into `this.active` AND its
+   * per-account attachment map loaded. Restores the previous projection after.
+   * NOTE: only safe because operations are serialised (see enqueue()). If you
+   * ever allow concurrent runs, switch to passing `acc` explicitly.
+   */
+  async withAccount<T>(acc: MemosAccount, task: () => Promise<T>): Promise<T> {
+    const prevActive = this.active;
+    const prevByPath = this.attachmentByPath;
+    const prevByNameSize = this.attachmentByNameSize;
+    this.active = acc;
+    await this.loadAttachmentMap(acc.id);
+    // Persist the (possibly swapped) map back under the account that owned it
+    // before we switch away is handled by callers writing via persistAttachmentMap.
+    try {
+      return await task();
+    } finally {
+      this.active = prevActive;
+      this.attachmentByPath = prevByPath;
+      this.attachmentByNameSize = prevByNameSize;
+    }
+  }
+
+  /**
+   * Run `task` for `acc` on the single serial queue. If another operation is
+   * already running, this task is queued (not rejected) and the user is told
+   * where it is. Duplicate enqueues of the same account's label are ignored.
+   */
+  private enqueue(acc: MemosAccount, label: string, task: () => Promise<void>): Promise<void> {
+    const key = `${acc.id}::${label}`;
+    if (this.isSyncing && this.runningAccountId === acc.id && this.runningLabel === label) {
+      new Notice(T.noticeAlreadyRunning(acc.name));
+      return Promise.resolve();
+    }
+    if (this.pendingQueue.some((q) => `${q.acc.id}::${q.label}` === key)) {
+      new Notice(T.noticeAlreadyQueued(acc.name));
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      this.pendingQueue.push({
+        acc, label,
+        task: async () => { try { await this.withAccount(acc, task); } finally { resolve(); } }
+      });
+      if (this.isSyncing) {
+        new Notice(T.noticeQueued(acc.name, this.pendingQueue.length));
+      }
+      void this.drainQueue();
+    });
+  }
+
+  private async drainQueue(): Promise<void> {
+    if (this.isSyncing) return;
+    this.isSyncing = true;
+    try {
+      while (this.pendingQueue.length > 0) {
+        const job = this.pendingQueue.shift();
+        if (!job) break;
+        // Skip accounts that were disabled/deleted while queued.
+        if (!job.acc.enabled || !this.getAccountById(job.acc.id)) continue;
+        this.runningAccountId = job.acc.id;
+        this.runningLabel = job.label;
+        try {
+          await job.task();
+        } catch (e) {
+          new Notice(T.noticeSyncFailed(e instanceof Error ? e.message : String(e)));
+        }
+      }
+    } finally {
+      this.isSyncing = false;
+      this.runningAccountId = null;
+      this.runningLabel = '';
+    }
+  }
+
+  /** True while any queued/running operation exists. */
+  isBusy(): boolean { return this.isSyncing || this.pendingQueue.length > 0; }
+
+  /**
+   * Determine which enabled account a file belongs to, by longest targetFolder
+   * prefix match. Returns null when the file is outside every account's folder.
+   */
+  accountForFile(file: TFile | null): MemosAccount | null {
+    if (!file) return null;
+    const p = normalizePath(file.path);
+    let best: MemosAccount | null = null;
+    let bestLen = -1;
+    for (const acc of this.enabledAccounts()) {
+      const folder = normalizePath((acc.targetFolder || '').trim());
+      if (!folder) continue;
+      if (p === folder || p.startsWith(folder + '/')) {
+        if (folder.length > bestLen) { best = acc; bestLen = folder.length; }
+      }
+    }
+    return best;
+  }
+
+  /** True when `file` lies inside `acc`'s targetFolder. */
+  accountOwnsFile(acc: MemosAccount, file: TFile | null): boolean {
+    if (!file) return false;
+    const folder = normalizePath((acc.targetFolder || '').trim());
+    if (!folder) return false;
+    const p = normalizePath(file.path);
+    return p === folder || p.startsWith(folder + '/');
+  }
+
+  /**
+   * Resolve the account for a file operation, enforcing the three scenarios:
+   *  - file outside every account folder -> let the user pick (multi-enabled)
+   *  - file inside an account folder     -> use it silently
+   *  - file inside account B but caller wants A -> refuse (handled by caller)
+   * Returns the chosen account, or null if the user cancelled / nothing usable.
+   */
+  async resolveAccountInteractive(file: TFile | null, intentLabel: string): Promise<MemosAccount | null> {
+    const byDir = this.accountForFile(file);
+    if (byDir) return byDir;
+    const enabled = this.enabledAccounts();
+    if (enabled.length === 0) {
+      new Notice(T.noticeNoEnabledAccount);
+      return null;
+    }
+    if (enabled.length === 1) return enabled[0];
+    // Multiple enabled accounts and the file is not inside any of them -> ask.
+    return await new Promise<MemosAccount | null>((resolve) => {
+      new AccountPickModal(this.app, intentLabel, enabled, resolve).open();
+    });
   }
 
   /** name+size fallback key so a renamed/moved attachment is still recognised. */
@@ -760,7 +1263,7 @@ export default class MemosSyncPlugin extends Plugin {
    *   keychain has no entry for the stored value we treat it as the raw token.
    */
   getAccessToken(): string {
-    const stored = (this.settings.accessToken || '').trim();
+    const stored = (this.active.accessToken || '').trim();
     if (!stored) return '';
     try {
       const secretStorage = (this.app as unknown as {
@@ -784,8 +1287,8 @@ export default class MemosSyncPlugin extends Plugin {
     const dd = String(dt.getDate()).padStart(2, '0');
     const fileDateStr = `${yyyy}-${mm}-${dd}`;
 
-    let folder = this.settings.targetFolder || 'Memos';
-    const tmpl = (this.settings.dateFolderFormat || '').trim();
+    let folder = this.active.targetFolder || 'Memos';
+    const tmpl = (this.active.dateFolderFormat || '').trim();
     if (tmpl) {
       const sub = formatDateTemplate(tmpl, dt).replace(/^\/+|\/+$/g, '');
       if (sub) folder = `${folder}/${sub}`;
@@ -793,53 +1296,171 @@ export default class MemosSyncPlugin extends Plugin {
     return normalizePath(`${folder}/${fileDateStr}.md`);
   }
 
+  /**
+   * Derive a memo's original creation instant from the note + entry so pushing
+   * preserves the time instead of the server stamping "now".
+   *
+   * The note file is named `YYYY-MM-DD.md` (date folder layout keeps that name),
+   * and each synced entry begins with `- **HH:MM**`. Combining the note's date
+   * with the entry's time reconstructs the intended local instant. Falls back to
+   * the file's ctime when either part cannot be parsed.
+   *
+   * Returns epoch SECONDS.
+   */
+  private entryCreateSeconds(file: TFile, entryBody: string): number {
+    const fallback = Math.floor(((file.stat && file.stat.ctime) ? file.stat.ctime : Date.now()) / 1000);
+    // Note date: prefer the file name YYYY-MM-DD, else ctime's date.
+    let y: number | null = null, mo: number | null = null, d: number | null = null;
+    const fileDate = (file.basename || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (fileDate) {
+      y = parseInt(fileDate[1], 10); mo = parseInt(fileDate[2], 10) - 1; d = parseInt(fileDate[3], 10);
+    }
+    // Entry time: - **HH:MM** at the start of the body.
+    const t = entryBody.match(/^\s*-?\s*\*\*(\d{2}):(\d{2})\*\*/);
+    if (y === null) {
+      const base = new Date(fallback * 1000);
+      y = base.getFullYear(); mo = base.getMonth(); d = base.getDate();
+    }
+    if (!t) return fallback;
+    const hh = parseInt(t[1], 10), mm = parseInt(t[2], 10);
+    return Math.floor(new Date(y, mo as number, d as number, hh, mm, 0).getTime() / 1000);
+  }
+
+  /** Render epoch seconds as an RFC 3339 UTC string (Memos proto-JSON Timestamp). */
+  private toRfc3339(seconds: number): string {
+    return new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  }
+
+  /** The display "HH:MM" for an entry, taken from its own body when present. */
+  private entryTimeHHMM(entryBody: string, fallbackSeconds: number): string {
+    const t = entryBody.match(/^\s*-?\s*\*\*(\d{2}):(\d{2})\*\*/);
+    if (t) return `${t[1]}:${t[2]}`;
+    const d = new Date(fallbackSeconds * 1000);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  // -----------------------------------------------------------------------
+  // API flavor: MANUAL choice, talk exactly ONE surface. No auto-detection:
+  // the operator selects Modern (/api, Memos 26.x+) or Legacy (/api/v1, 0.x).
+  // A wrong choice surfaces a clear error instead of silently probing/switching.
+  // -----------------------------------------------------------------------
+
+  /** Endpoint prefix for a flavor. */
+  private apiPrefix(flavor: 'modern' | 'v1'): string {
+    return flavor === 'modern' ? '/api' : '/api/v1';
+  }
+
+  /** The API prefix for the active account's manually-chosen flavor. */
+  private activePrefix(): string {
+    return this.apiPrefix(this.active.apiFlavor === 'modern' ? 'modern' : 'v1');
+  }
+
+  /** True when a status means the endpoint is absent (wrong API version chosen). */
+  private isMissingEndpoint(status: number): boolean {
+    return status === 410 || status === 404;
+  }
+
+  /** Throw a clear, actionable error when the chosen API version does not match the server. */
+  private assertSurface(status: number): void {
+    if (this.isMissingEndpoint(status)) {
+      throw new Error(T.errWrongApiVersion + ' (HTTP ' + status + ')');
+    }
+  }
+
+  /**
+   * Wrap every Memos HTTP call so the full URL/method/status is logged to the
+   * console (and a recent ring kept for diagnostics). Toggle with settings.debugLog.
+   */
+  private recentRequests: string[] = [];
+  private async apiRequest(opts: { url: string; method?: string; headers?: Record<string, string>; body?: string }): Promise<Awaited<ReturnType<typeof requestUrl>>> {
+    const method = opts.method || 'GET';
+    const log = (line: string) => {
+      this.recentRequests.push(line);
+      if (this.recentRequests.length > 100) this.recentRequests.shift();
+      if (this.settings.debugLog) console.debug(line);
+    };
+    let res: Awaited<ReturnType<typeof requestUrl>>;
+    try {
+      res = await requestUrl(opts);
+    } catch (e) {
+      log('[MemosSync] ' + method + ' ' + opts.url + ' -> THREW ' + (e instanceof Error ? e.message : String(e)));
+      throw e;
+    }
+    const snippet = (res.text || '').slice(0, 200).replace(/\s+/g, ' ');
+    log('[MemosSync] ' + method + ' ' + opts.url + ' -> ' + res.status + ' ' + snippet);
+    return res;
+  }
+
+  /**
+   * Diagnostic: probe both API surfaces for the active account and report the
+   * real status/URL of each, so the right version can be chosen manually.
+   */
+  async runApiDiagnostics() {
+    const acc = this.active;
+    if (!acc) { new Notice(T.noticeNoEnabledAccount); return; }
+    const urls = [acc.primaryUrl, acc.fallbackUrl].map((u) => u.trim().replace(/\/+$/, '')).filter(Boolean);
+    if (urls.length === 0) { new Notice(T.noticeMissingConfigFor(acc.name)); return; }
+    const headers = { Authorization: 'Bearer ' + this.getAccessToken() };
+    const out: string[] = [];
+    for (const base of urls) {
+      for (const path of ['/api/instance/profile', '/api/v1/instance/profile', '/api/memos?pageSize=1', '/api/v1/memos?pageSize=1']) {
+        const url = base + path;
+        try {
+          const r = await requestUrl({ url, method: 'GET', headers });
+          out.push(path + ' -> ' + r.status);
+        } catch (e) {
+          const st = (e as { status?: number }).status;
+          out.push(path + ' -> ' + (st != null ? st : 'ERR'));
+        }
+      }
+    }
+    const summary = out.join('\n');
+    console.debug('[MemosSync] diagnostics "' + acc.name + '" flavor=' + acc.apiFlavor + '\n' + summary);
+    new Notice('【' + acc.name + '】诊断（当前 API 版本=' + acc.apiFlavor + '）：\n' + summary, 20000);
+  }
+
   async fetchMemosFromServer(): Promise<{ memos: MemoItem[]; baseUrl: string }> {
-    const urls = [this.settings.primaryUrl, this.settings.fallbackUrl]
+    const urls = [this.active.primaryUrl, this.active.fallbackUrl]
       .map((u) => u.trim().replace(/\/+$/, ''))
       .filter((u) => u.length > 0);
     if (urls.length === 0 || !this.getAccessToken()) {
       throw new Error('Please configure your Memos server URL and Access Token in settings.');
     }
     const headers = {
-      Authorization: `Bearer ${this.getAccessToken()}`,
+      Authorization: 'Bearer ' + this.getAccessToken(),
       'Content-Type': 'application/json'
     };
-    // Prefer the versioned JSON API first; some deployments serve the web SPA
-    // (HTML) at /api/memos, so we must validate that the payload is real JSON
-    // with a memos array — never accept an HTML page as an empty list.
-    const apiCandidates = ['/api/memos', '/api/v1/memos'];
+    const apiPath = this.activePrefix() + '/memos';
     let lastError: unknown = null;
-
     for (const baseUrl of urls) {
-      for (const apiPath of apiCandidates) {
-        try {
-          const memos = await this.fetchAllMemos(baseUrl, apiPath, headers);
-          if (memos !== null) return { memos, baseUrl };
-        } catch (err) {
-          if (err instanceof MemosAuthError) throw err;
-          lastError = err;
-        }
+      try {
+        const memos = await this.fetchAllMemos(baseUrl, apiPath, headers);
+        if (memos !== null) return { memos, baseUrl };
+      } catch (err) {
+        if (err instanceof MemosAuthError) throw err;
+        lastError = err;
       }
     }
     throw lastError instanceof Error ? lastError : new Error('Failed to connect to Memos server.');
   }
 
   /**
-   * Fetch every memo by following nextPageToken. Returns null when the endpoint
-   * is not a JSON memos API (e.g. an HTML page or 404), so the caller can try
-   * the next candidate.
+   * Fetch every memo by following nextPageToken. Throws a clear error if the
+   * endpoint is missing (wrong API version selected). Returns null when the
+   * endpoint is not a JSON memos API (e.g. an HTML page).
    */
   private async fetchAllMemos(baseUrl: string, apiPath: string, headers: Record<string, string>): Promise<MemoItem[] | null> {
     const all: MemoItem[] = [];
     let pageToken = '';
     for (let guard = 0; guard < 50; guard++) {
       const sep = apiPath.includes('?') ? '&' : '?';
-      const url = `${baseUrl}${apiPath}${sep}pageSize=200${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
-      const response = await requestUrl({ url, method: 'GET', headers });
-      // A 401/403 means the token is rejected — surface it distinctly so the
-      // caller can tell "bad token" apart from "no data".
+      const url = baseUrl + apiPath + sep + 'pageSize=200' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+      const response = await this.apiRequest({ url, method: 'GET', headers });
       if (response.status === 401 || response.status === 403) {
         throw new MemosAuthError(response.status);
+      }
+      if (guard === 0 && this.isMissingEndpoint(response.status)) {
+        this.assertSurface(response.status);
       }
       const json = response.json as { memos?: MemoItem[]; nextPageToken?: string } | null;
       if (response.status < 200 || response.status >= 300 || !json || !Array.isArray(json.memos)) {
@@ -857,11 +1478,11 @@ export default class MemosSyncPlugin extends Plugin {
     const filename = item.filename || 'attachment.bin';
     const resId = name.includes('/') ? name.split('/').pop() || 'file' : 'file';
     const safeName = `memos_${resId}_${filename}`;
-    const targetPath = normalizePath(`${this.settings.attachmentsFolder}/${safeName}`);
+    const targetPath = normalizePath(`${this.active.attachmentsFolder}/${safeName}`);
 
     if (this.app.vault.getAbstractFileByPath(targetPath)) return `![[${safeName}]]`;
 
-    await this.ensureFolder(this.settings.attachmentsFolder);
+    await this.ensureFolder(this.active.attachmentsFolder);
     const headers = { Authorization: `Bearer ${this.getAccessToken()}` };
     const encoded = encodeURIComponent(filename);
     const candidates = [
@@ -872,7 +1493,7 @@ export default class MemosSyncPlugin extends Plugin {
 
     for (const url of candidates) {
       try {
-        const res = await requestUrl({ url, method: 'GET', headers });
+        const res = await this.apiRequest({ url, method: 'GET', headers });
         if (res.status >= 200 && res.status < 300 && res.arrayBuffer) {
           await this.app.vault.createBinary(targetPath, res.arrayBuffer);
           return `![[${safeName}]]`;
@@ -899,15 +1520,15 @@ export default class MemosSyncPlugin extends Plugin {
       const name = r.name || "";
       const uid = name.includes("/") ? name.split("/").pop() as string : name;
       const filename = r.filename || "attachment.bin";
-      const targetPath = normalizePath(`${this.settings.attachmentsFolder}/${filename}`);
+      const targetPath = normalizePath(`${this.active.attachmentsFolder}/${filename}`);
       if (!this.app.vault.getAbstractFileByPath(targetPath)) {
-        await this.ensureFolder(this.settings.attachmentsFolder);
+        await this.ensureFolder(this.active.attachmentsFolder);
         const headers = { Authorization: `Bearer ${this.getAccessToken()}` };
         const encoded = encodeURIComponent(filename);
         const candidates = [`${baseUrl}/file/attachments/${uid}/${encoded}`, `${baseUrl}/file/${name}/${encoded}`, `${baseUrl}/api/file/${name}/${encoded}`];
         for (const url of candidates) {
           try {
-            const res = await requestUrl({ url, method: "GET", headers });
+            const res = await this.apiRequest({ url, method: "GET", headers });
             if (res.status >= 200 && res.status < 300 && res.arrayBuffer) { await this.app.vault.createBinary(targetPath, res.arrayBuffer); break; }
           } catch { continue; }
         }
@@ -1037,13 +1658,13 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   private isUnderAttachmentsFolder(path: string): boolean {
-    const folder = normalizePath(this.settings.attachmentsFolder || '');
+    const folder = normalizePath(this.active.attachmentsFolder || '');
     if (!folder) return false;
     return path === folder || path.startsWith(`${folder}/`);
   }
 
   private uniqueAttachmentPath(file: TFile): string {
-    const folder = normalizePath(this.settings.attachmentsFolder || '');
+    const folder = normalizePath(this.active.attachmentsFolder || '');
     let name = file.name;
     let candidate = normalizePath(`${folder}/${name}`);
     if (!this.app.vault.getAbstractFileByPath(candidate)) return candidate;
@@ -1065,7 +1686,7 @@ export default class MemosSyncPlugin extends Plugin {
    */
   private async moveAttachmentToFolder(file: TFile): Promise<{ name: string } | null> {
     if (this.isUnderAttachmentsFolder(file.path)) return { name: file.name };
-    await this.ensureFolder(this.settings.attachmentsFolder);
+    await this.ensureFolder(this.active.attachmentsFolder);
     const targetPath = this.uniqueAttachmentPath(file);
     const targetName = targetPath.split("/").pop() || file.name;
     try {
@@ -1084,37 +1705,31 @@ export default class MemosSyncPlugin extends Plugin {
     try {
       bytes = await this.app.vault.readBinary(file);
     } catch (e) {
-      this.lastUploadError = `readBinary failed: ${String(e)}`;
+      this.lastUploadError = 'readBinary failed: ' + String(e);
       return null;
     }
     const mime = this.guessMimeType(file.extension);
-    // Memos 0.26+/26.x CreateAttachment takes JSON with base64-encoded bytes
-    // (proto3 JSON `bytes` => base64). Body is bound to the `attachment` field.
     const base64 = this.arrayBufferToBase64(bytes);
     const payload = JSON.stringify({ filename: file.name, type: mime, content: base64 });
-    const paths = ['/api/attachments', '/api/v1/attachments'];
+    const headers = { Authorization: 'Bearer ' + this.getAccessToken(), 'Content-Type': 'application/json' };
+    const path = this.activePrefix() + '/attachments';
     let last = '';
-    for (const path of paths) {
-      let res;
-      try {
-        res = await requestUrl({
-          url: `${baseUrl}${path}`,
-          method: 'POST',
-          headers: { Authorization: `Bearer ${this.getAccessToken()}`, 'Content-Type': 'application/json' },
-          body: payload
-        });
-      } catch (e) {
-        last = `${path} threw: ${String(e)}`;
-        continue;
-      }
-      if (res.status >= 200 && res.status < 300) {
-        const json = res.json as { name?: string; attachment?: { name?: string } } | null;
-        const name = (json && (json.name || (json.attachment && json.attachment.name))) || '';
-        if (name) return String(name);
-        last = `${path} ${res.status} ok but no name: ${String(res.text).slice(0,120)}`;
-      } else {
-        last = `${path} -> ${res.status}: ${String(res.text).slice(0,160)}`;
-      }
+    let res;
+    try {
+      res = await this.apiRequest({ url: baseUrl + path, method: 'POST', headers, body: payload });
+    } catch (e) {
+      this.lastUploadError = path + ' threw: ' + String(e);
+      return null;
+    }
+    if (res.status >= 200 && res.status < 300) {
+      const json = res.json as { name?: string; attachment?: { name?: string } } | null;
+      const name = (json && (json.name || (json.attachment && json.attachment.name))) || '';
+      if (name) return String(name);
+      last = path + ' ' + res.status + ' ok but no name';
+    } else if (this.isMissingEndpoint(res.status)) {
+      last = T.errWrongApiVersion + ' (HTTP ' + res.status + ')';
+    } else {
+      last = path + ' -> ' + res.status + ': ' + String(res.text).slice(0, 160);
     }
     this.lastUploadError = last;
     return null;
@@ -1123,14 +1738,11 @@ export default class MemosSyncPlugin extends Plugin {
   /** Delete an attachment (used to roll back orphans when linking fails). */
   private async deleteAttachment(baseUrl: string, attName: string): Promise<void> {
     if (!attName) return;
-    const uid = attName.indexOf("/") >= 0 ? attName.split("/").pop() as string : attName;
-    const paths = [`/api/attachments/${uid}`, `/api/${attName}`, `/api/v1/attachments/${uid}`];
-    for (const path of paths) {
-      try {
-        const res = await requestUrl({ url: `${baseUrl}${path}`, method: "DELETE", headers: { Authorization: `Bearer ${this.getAccessToken()}` } });
-        if (res.status >= 200 && res.status < 300) return;
-      } catch { continue; }
-    }
+    const uid = attName.indexOf('/') >= 0 ? attName.split('/').pop() as string : attName;
+    const path = this.activePrefix() + '/attachments/' + uid;
+    try {
+      await this.apiRequest({ url: baseUrl + path, method: 'DELETE', headers: { Authorization: 'Bearer ' + this.getAccessToken() } });
+    } catch { /* best-effort */ }
   }
 
   /** Encode an ArrayBuffer to base64 (for proto3 JSON `bytes`). */
@@ -1340,20 +1952,42 @@ export default class MemosSyncPlugin extends Plugin {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
+  /**
+   * Public entry: sync ONE account. Resolves the account from the active file
+   * (or asks), then runs on the serial queue. Used by ribbon + "sync now".
+   */
   async syncMemos(manual = false) {
-    if (manual) new Notice(T.noticeSyncing);
+    const file = this.app.workspace.getActiveFile();
+    const acc = await this.resolveAccountInteractive(file, T.pickForSync);
+    if (!acc) return;
+    await this.enqueue(acc, 'sync', async () => { await this.doSyncMemos(acc, manual); });
+  }
+
+  /** Sync every enabled account, one after another via the queue. */
+  async syncAllAccounts(manual = true) {
+    const enabled = this.enabledAccounts();
+    if (enabled.length === 0) { new Notice(T.noticeNoEnabledAccount); return; }
+    const jobs: Promise<void>[] = [];
+    for (const acc of enabled) {
+      jobs.push(this.enqueue(acc, 'sync', async () => { await this.doSyncMemos(acc, manual); }));
+    }
+    await Promise.all(jobs);
+  }
+
+  private async doSyncMemos(acc: MemosAccount, manual = false) {
+    if (manual) new Notice(T.noticeSyncingFor(acc.name));
     try {
-      if (manual && (!(this.settings.primaryUrl.trim() || this.settings.fallbackUrl.trim()) || !this.getAccessToken())) {
-        new Notice(T.noticeMissingConfig);
+      if (manual && (!(this.active.primaryUrl.trim() || this.active.fallbackUrl.trim()) || !this.getAccessToken())) {
+        new Notice(T.noticeMissingConfigFor(acc.name));
         return;
       }
       const { memos, baseUrl } = await this.fetchMemosFromServer();
       if (manual && memos.length === 0) {
-        new Notice(T.noticeNoServerMemos);
+        new Notice(T.noticeNoServerMemosFor(acc.name));
         return;
       }
-      const cutoffTs = this.settings.syncDaysLimit > 0
-        ? Date.now() - this.settings.syncDaysLimit * 24 * 60 * 60 * 1000
+      const cutoffTs = this.active.syncDaysLimit > 0
+        ? Date.now() - this.active.syncDaysLimit * 24 * 60 * 60 * 1000
         : 0;
 
       const grouped: Record<string, { ts: number; content: string; timeStr: string; attLinks: string[]; id: string; date: Date }[]> = {};
@@ -1368,7 +2002,7 @@ export default class MemosSyncPlugin extends Plugin {
         const resources = m.attachments || m.resources || [];
         let content = (m.content || '').trim();
         let attLinks: string[] = [];
-        if (this.settings.downloadAttachments) {
+        if (this.active.downloadAttachments) {
           const loc = await this.localizeAttachments(baseUrl, content, resources, this.buildNotePath(dt));
           content = loc.content;
           attLinks = loc.extra;
@@ -1390,11 +2024,11 @@ export default class MemosSyncPlugin extends Plugin {
       }
 
       if (syncedCount === 0) {
-        if (manual) new Notice(T.noticeNoMemosRange);
+        if (manual) new Notice(T.noticeNoMemosRangeFor(acc.name));
         return;
       }
 
-      await this.ensureFolder(this.settings.targetFolder);
+      await this.ensureFolder(this.active.targetFolder);
 
       for (const [dateStr, items] of Object.entries(grouped)) {
         items.sort((a, b) => a.ts - b.ts);
@@ -1402,10 +2036,10 @@ export default class MemosSyncPlugin extends Plugin {
         const wrappedBlock = this.buildMemoBlock(items);
         await this.upsertNoteBlock(filePath, dateStr, wrappedBlock);
       }
-      if (manual) new Notice(T.noticeSyncComplete(syncedCount));
+      if (manual) new Notice(T.noticeSyncCompleteFor(acc.name, syncedCount));
     } catch (err) {
-      if (err instanceof MemosAuthError) { new Notice(T.noticeAuthFailed(err.status)); return; }
-      new Notice(T.noticeSyncFailed(err instanceof Error ? err.message : String(err)));
+      if (err instanceof MemosAuthError) { new Notice(T.noticeAuthFailedFor(acc.name, err.status)); return; }
+      new Notice(T.noticeSyncFailedFor(acc.name, err instanceof Error ? err.message : String(err)));
     }
   }
 
@@ -1413,10 +2047,20 @@ export default class MemosSyncPlugin extends Plugin {
   // Single-file PULL: refresh just the date(s) of one note from Memos.
   // ---------------------------------------------------------------------
   async pullSingleFile(file: TFile) {
+    const acc = await this.resolveAccountInteractive(file, T.pickForPull);
+    if (!acc) return;
+    if (!this.accountOwnsFile(acc, file)) {
+      new Notice(T.noticeCrossAccountDenied(acc.name, this.accountForFile(file)?.name || '?'));
+      return;
+    }
+    await this.enqueue(acc, 'pull', async () => { await this.doPullSingleFile(acc, file); });
+  }
+
+  private async doPullSingleFile(acc: MemosAccount, file: TFile) {
     try {
-      new Notice(T.noticePulling(file.basename));
-      if (!(this.settings.primaryUrl.trim() || this.settings.fallbackUrl.trim()) || !this.getAccessToken()) {
-        new Notice(T.noticeMissingConfig);
+      new Notice(T.noticePullingFor(acc.name, file.basename));
+      if (!(this.active.primaryUrl.trim() || this.active.fallbackUrl.trim()) || !this.getAccessToken()) {
+        new Notice(T.noticeMissingConfigFor(acc.name));
         return;
       }
       const { memos, baseUrl } = await this.fetchMemosFromServer();
@@ -1425,7 +2069,7 @@ export default class MemosSyncPlugin extends Plugin {
       // the access token (empty/invalid) rather than the selected date — tell
       // the user explicitly instead of a generic "not found for <file>".
       if (memos.length === 0) {
-        new Notice(T.noticeNoServerMemos);
+        new Notice(T.noticeNoServerMemosFor(acc.name));
         return;
       }
 
@@ -1442,7 +2086,7 @@ export default class MemosSyncPlugin extends Plugin {
         const resources = m.attachments || m.resources || [];
         let content = (m.content || '').trim();
         let attLinks: string[] = [];
-        if (this.settings.downloadAttachments) {
+        if (this.active.downloadAttachments) {
           const loc = await this.localizeAttachments(baseUrl, content, resources, file.path);
           content = loc.content;
           attLinks = loc.extra;
@@ -1460,17 +2104,17 @@ export default class MemosSyncPlugin extends Plugin {
 
       const keys = Object.keys(byDate);
       if (keys.length === 0) {
-        new Notice(T.noticePullNoMemos(file.basename));
+        new Notice(T.noticePullNoMemosFor(acc.name, file.basename));
         return;
       }
       for (const key of keys) {
         const items = byDate[key].sort((a, b) => a.ts - b.ts);
         await this.upsertNoteBlock(file.path, key, this.buildMemoBlock(items));
       }
-      new Notice(T.noticePulled(keys.length, file.basename));
+      new Notice(T.noticePulledFor(acc.name, keys.length, file.basename));
     } catch (err) {
-      if (err instanceof MemosAuthError) { new Notice(T.noticeAuthFailed(err.status)); return; }
-      new Notice(T.noticePullFailed(err instanceof Error ? err.message : String(err)));
+      if (err instanceof MemosAuthError) { new Notice(T.noticeAuthFailedFor(acc.name, err.status)); return; }
+      new Notice(T.noticePullFailedFor(acc.name, err instanceof Error ? err.message : String(err)));
     }
   }
 
@@ -1487,15 +2131,31 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   async pushSingleFile(file: TFile) {
+    // If the user has text selected in this file, push ONLY the selection
+    // (this makes "push this file" honour an active selection too, so a
+    // selected fragment is never silently ignored).
+    if (this.getSelectionFor(file).length > 0) {
+      await this.pushSelection(file);
+      return;
+    }
+    const acc = await this.resolveAccountInteractive(file, T.pickForPush);
+    if (!acc) return;
+    if (!this.accountOwnsFile(acc, file)) {
+      new Notice(T.noticeCrossAccountDenied(acc.name, this.accountForFile(file)?.name || '?'));
+      return;
+    }
+    await this.enqueue(acc, 'push', async () => { await this.doPushSingleFile(acc, file); });
+  }
+
+  private async doPushSingleFile(acc: MemosAccount, file: TFile) {
     try {
       // If the user has text selected in this file, push ONLY the selection
       // (this makes "push this file" honour an active selection too, so a
       // selected fragment is never silently ignored).
       if (this.getSelectionFor(file).length > 0) {
-        await this.pushSelection(file);
+        await this.doPushSelection(acc, file);
         return;
       }
-
       const text = await this.app.vault.read(file);
       const startTag = this.startTag;
       const endTag = this.endTag;
@@ -1585,15 +2245,8 @@ export default class MemosSyncPlugin extends Plugin {
 
       const baseUrl = await this.resolveBaseUrl();
 
-      // Creation time for pushed memos = the note file's creation time (ctime),
-      // expressed in epoch seconds. Best-effort: servers that disallow a custom
-      // createTime fall back to their own clock.
-      const ctimeMs = (file.stat && file.stat.ctime) ? file.stat.ctime : Date.now();
-      const createSeconds = Math.floor(ctimeMs / 1000);
-      const pushDate = new Date(ctimeMs);
-      const pushHH = String(pushDate.getHours()).padStart(2, '0');
-      const pushMM = String(pushDate.getMinutes()).padStart(2, '0');
-      const pushTimeStr = `${pushHH}:${pushMM}`;
+      // Per entry, ntryCreateSeconds derives the original instant from the
+      // note date + the entry's own "HH:MM"; no note-level fallback needed here.
 
       let created = 0;
       let updated = 0;
@@ -1605,10 +2258,13 @@ export default class MemosSyncPlugin extends Plugin {
       for (const entry of entries) {
         const rawContent = entry.body.replace(/^- \*\*\d{2}:\d{2}\*\*\s*/, "").trim();
         if (!rawContent) continue;
+        // Original instant + display time carried by THIS entry.
+        const entrySecs = this.entryCreateSeconds(file, entry.body);
+        const entryTimeStr = this.entryTimeHHMM(entry.body, entrySecs);
         // Prepare attachments per-image (move + upload + inline uid markers).
         // `noteContent` keeps local paths + %%memos-att:<uid>%%; `memoContent`
         // uses the remote /file/attachments/<uid> URLs to send to Memos.
-        const prepared = this.settings.pushAttachments
+        const prepared = this.active.pushAttachments
           ? await this.prepareAttachments(baseUrl, rawContent, file, true)
           : { noteContent: rawContent, memoContent: rawContent, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
         const noteContent = prepared.noteContent;
@@ -1620,18 +2276,20 @@ export default class MemosSyncPlugin extends Plugin {
           const remoteContent = remoteContentById.get(entry.id);
           if (remoteContent !== undefined && remoteContent === content) {
             skipped++;
-            written.push({ text: this.renderEntry(pushTimeStr, noteContent, entry.id), id: entry.id });
+            written.push({ text: this.renderEntry(entryTimeStr, noteContent, entry.id), id: entry.id });
             continue;
           }
-          const ok = await this.updateMemo(baseUrl, entry.id, content, attachmentNames);
+          // Correct the memo's createTime too, so memos pushed earlier with the
+          // wrong time get fixed on this push.
+          const ok = await this.updateMemo(baseUrl, entry.id, content, attachmentNames, entrySecs);
           if (ok) {
             updated++;
             changed = true;
             remoteContentById.set(entry.id, content);
             remoteContents.add(content);
-            written.push({ text: this.renderEntry(pushTimeStr, noteContent, entry.id), id: entry.id });
+            written.push({ text: this.renderEntry(entryTimeStr, noteContent, entry.id), id: entry.id });
           } else {
-            const newId = await this.createMemo(baseUrl, content, createSeconds, attachmentNames);
+            const newId = await this.createMemo(baseUrl, content, entrySecs, attachmentNames);
             const realId = newId && newId !== "__no_id__" ? newId : null;
             if (realId) {
               created++;
@@ -1642,7 +2300,7 @@ export default class MemosSyncPlugin extends Plugin {
               // Roll back orphan attachments uploaded for this entry.
               for (const u of newlyUploaded) await this.deleteAttachment(baseUrl, u);
             }
-            written.push({ text: this.renderEntry(pushTimeStr, noteContent, realId), id: realId });
+            written.push({ text: this.renderEntry(entryTimeStr, noteContent, realId), id: realId });
           }
           continue;
         }
@@ -1650,22 +2308,22 @@ export default class MemosSyncPlugin extends Plugin {
         if (remoteContents.has(content) && attachmentNames.length === 0) {
           skipped++;
           const existingId = remoteIdByContent.get(content) || null;
-          written.push({ text: this.renderEntry(pushTimeStr, noteContent, existingId), id: existingId });
+          written.push({ text: this.renderEntry(entryTimeStr, noteContent, existingId), id: existingId });
           continue;
         }
-        const newId = await this.createMemo(baseUrl, content, createSeconds, attachmentNames);
+        const newId = await this.createMemo(baseUrl, content, entrySecs, attachmentNames);
         if (newId && newId !== "__no_id__") {
           created++;
           changed = true;
           remoteContents.add(content);
           remoteContentById.set(newId, content);
           if (attachmentNames.length > 0) await this.setMemoAttachments(baseUrl, newId, attachmentNames);
-          written.push({ text: this.renderEntry(pushTimeStr, noteContent, newId), id: newId });
+          written.push({ text: this.renderEntry(entryTimeStr, noteContent, newId), id: newId });
         } else if (newId === "__no_id__") {
           created++;
           changed = true;
           remoteContents.add(content);
-          written.push({ text: this.renderEntry(pushTimeStr, noteContent, null), id: null });
+          written.push({ text: this.renderEntry(entryTimeStr, noteContent, null), id: null });
         } else {
           for (const u of newlyUploaded) await this.deleteAttachment(baseUrl, u);
           written.push({ text: entry.body, id: entry.id });
@@ -1681,7 +2339,7 @@ export default class MemosSyncPlugin extends Plugin {
       if (created === 0 && updated === 0) {
         new Notice(T.noticeNothingNew(skipped, remoteContents.size));
       } else {
-        new Notice(T.noticePushed(created, updated, file.basename, skipped));
+        new Notice(T.noticePushedFor(this.active.name, created, updated, file.basename, skipped));
       }
     } catch (err) {
       new Notice(T.noticePushFailed(err instanceof Error ? err.message : String(err)));
@@ -1710,7 +2368,7 @@ export default class MemosSyncPlugin extends Plugin {
     const pushTimeStr = this.pushTimePrefix(file);
     const index = await this.fetchRemoteIndex();
     const baseUrl = await this.resolveBaseUrl();
-    const prepared = this.settings.pushAttachments
+    const prepared = this.active.pushAttachments
       ? await this.prepareAttachments(baseUrl, content, file, true)
       : { noteContent: content, memoContent: content, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
     const id = await this.ensureRemoteContent(baseUrl, prepared.memoContent, file, index, prepared.attachmentNames);
@@ -1719,7 +2377,7 @@ export default class MemosSyncPlugin extends Plugin {
       return;
     }
     await this.writeBackBlock(file, [{ text: this.renderEntry(pushTimeStr, prepared.noteContent, null), id }]);
-    new Notice(T.noticePushed(1, 0, file.basename, 0));
+    new Notice(T.noticePushedFor(this.active.name, 1, 0, file.basename, 0));
   }
 
   /** The "HH:MM" display prefix derived from the file's creation time. */
@@ -1774,6 +2432,16 @@ export default class MemosSyncPlugin extends Plugin {
    * is sent to Memos (metadata never applies to a manual selection).
    */
   async pushSelection(file: TFile): Promise<void> {
+    const acc = await this.resolveAccountInteractive(file, T.pickForPush);
+    if (!acc) return;
+    if (!this.accountOwnsFile(acc, file)) {
+      new Notice(T.noticeCrossAccountDenied(acc.name, this.accountForFile(file)?.name || '?'));
+      return;
+    }
+    await this.enqueue(acc, 'push', async () => { await this.doPushSelection(acc, file); });
+  }
+
+  private async doPushSelection(acc: MemosAccount, file: TFile): Promise<void> {
     try {
       const view = this.app.workspace.getActiveViewOfType(MarkdownView);
       const editor = view && view.file && view.file.path === file.path ? view.editor : null;
@@ -1834,7 +2502,7 @@ export default class MemosSyncPlugin extends Plugin {
     const pushTimeStr = this.pushTimePrefix(file);
     const index = await this.fetchRemoteIndex();
     const baseUrl = await this.resolveBaseUrl();
-    const prepared = this.settings.pushAttachments
+    const prepared = this.active.pushAttachments
       ? await this.prepareAttachments(baseUrl, content, file, false)
       : { noteContent: content, memoContent: content, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
     const id = await this.ensureRemoteContent(baseUrl, prepared.memoContent, file, index, prepared.attachmentNames);
@@ -1850,7 +2518,7 @@ export default class MemosSyncPlugin extends Plugin {
     const after = text.slice(end);
     const newText = `${before}${block}${after}`;
     await this.app.vault.modify(file, newText);
-    new Notice(T.noticePushedSelection(file.basename));
+    new Notice(T.noticePushedSelectionFor(this.active.name, file.basename));
   }
 
   /** Append selected content as a new entry inside the existing marker block, then push it. */
@@ -1858,7 +2526,7 @@ export default class MemosSyncPlugin extends Plugin {
     const pushTimeStr = this.pushTimePrefix(file);
     const index = await this.fetchRemoteIndex();
     const baseUrl = await this.resolveBaseUrl();
-    const prepared = this.settings.pushAttachments
+    const prepared = this.active.pushAttachments
       ? await this.prepareAttachments(baseUrl, content, file, false)
       : { noteContent: content, memoContent: content, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
     const id = await this.ensureRemoteContent(baseUrl, prepared.memoContent, file, index, prepared.attachmentNames);
@@ -1873,7 +2541,7 @@ export default class MemosSyncPlugin extends Plugin {
     const after = text.slice(endIdx);
     const newText = `${before}\n${entry}\n${after}`;
     await this.app.vault.modify(file, newText);
-    new Notice(T.noticePushedSelection(file.basename));
+    new Notice(T.noticePushedSelectionFor(this.active.name, file.basename));
   }
 
   /** Replace the sync block in the given file with the provided entries. */
@@ -1898,94 +2566,102 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   private async resolveBaseUrl(): Promise<string> {
-    const urls = [this.settings.primaryUrl, this.settings.fallbackUrl]
+    const urls = [this.active.primaryUrl, this.active.fallbackUrl]
       .map((u) => u.trim().replace(/\/+$/, ''))
       .filter((u) => u.length > 0);
     if (urls.length === 0) throw new Error('No server URL configured.');
-    // Try each base URL with a lightweight GET to confirm reachability.
+    const headers = { Authorization: 'Bearer ' + this.getAccessToken() };
+    const probePath = this.activePrefix() + '/memos?pageSize=1';
     for (const baseUrl of urls) {
       try {
-        const res = await requestUrl({
-          url: `${baseUrl}/api/memos?pageSize=1`,
-          method: 'GET',
-          headers: { Authorization: `Bearer ${this.getAccessToken()}` }
-        });
+        const res = await this.apiRequest({ url: baseUrl + probePath, method: 'GET', headers });
         if (res.status >= 200 && res.status < 300) return baseUrl;
-      } catch {
-        continue;
+        if (this.isMissingEndpoint(res.status)) {
+          throw new Error(T.errWrongApiVersion + ' (HTTP ' + res.status + ' @ ' + probePath + ')');
+        }
+      } catch (e) {
+        if (e instanceof Error && e.message.indexOf(T.errWrongApiVersion) >= 0) throw e;
       }
     }
     return urls[0];
   }
 
   /**
-   * Create a Memo. Only `content` is sent: many Memos servers reject a custom
-   * createTime (the DB column expects a server-managed datetime), so sending it
-   * makes the whole create fail. Returns the created memo's stable id, or null.
+   * Create a Memo on the active account's API surface. When `createSeconds` is
+   * given the memo's `createTime` is sent so it keeps the note's original time;
+   * if the server rejects the custom time we retry without it.
+   * Returns the created memo's stable id, or null.
    */
-  private async createMemo(baseUrl: string, content: string, _createSeconds: number | null, attachmentNames: string[] = []): Promise<string | null> {
+  private async createMemo(baseUrl: string, content: string, createSeconds: number | null, attachmentNames: string[] = []): Promise<string | null> {
     const headers = {
-      Authorization: `Bearer ${this.getAccessToken()}`,
+      Authorization: 'Bearer ' + this.getAccessToken(),
       'Content-Type': 'application/json'
     };
-    const payload: Record<string, unknown> = { content };
+    const basePayload: Record<string, unknown> = { content };
     if (attachmentNames.length > 0) {
-      payload.attachments = attachmentNames.map((name) => ({ name }));
+      basePayload.attachments = attachmentNames.map((name) => ({ name }));
     }
-    const body = JSON.stringify(payload);
-    // Memos 0.26+/26.x uses /api/memos (POST); legacy servers used /api/v1/memos.
-    const candidates = ['/api/memos', '/api/v1/memos'];
-    for (const path of candidates) {
+    const withTime = createSeconds != null ? { ...basePayload, createTime: this.toRfc3339(createSeconds) } : basePayload;
+    const payloads: Record<string, unknown>[] = withTime === basePayload ? [basePayload] : [withTime, basePayload];
+    const path = this.activePrefix() + '/memos';
+    for (const payload of payloads) {
+      const body = JSON.stringify(payload);
       let res;
       try {
-        res = await requestUrl({ url: `${baseUrl}${path}`, method: 'POST', headers, body });
+        res = await this.apiRequest({ url: baseUrl + path, method: 'POST', headers, body });
       } catch {
-        continue;
+        break;
       }
-      if (res.status < 200 || res.status >= 300) continue;
-      // Only accept a real JSON response — an HTML page (SPA) must not be
-      // mistaken for success.
-      const json = res.json as MemosWriteResponse | null;
-      if (!json || typeof json !== 'object' || (!json.name && !(json.memo && json.memo.name))) continue;
-      const memo = json.memo || json;
-      const name: string = memo && memo.name ? String(memo.name) : '';
-      if (name) {
-        const id = name.includes('/') ? String(name.split('/').pop()) : name;
-        if (id) return id;
+      if (res.status >= 200 && res.status < 300) {
+        const json = res.json as MemosWriteResponse | null;
+        if (!json || typeof json !== 'object' || (!json.name && !(json.memo && json.memo.name))) break;
+        const memo = json.memo || json;
+        const name: string = memo && memo.name ? String(memo.name) : '';
+        if (name) {
+          const id = name.includes('/') ? String(name.split('/').pop()) : name;
+          if (id) return id;
+        }
+        return '__no_id__';
       }
-      return '__no_id__';
+      if (this.isMissingEndpoint(res.status)) { this.assertSurface(res.status); }
+      break;
     }
     return null;
   }
 
   /**
-   * Update an existing Memo's content (PATCH). `id` is the memo id (the tail of
-   * "memos/<id>"). Returns true on success.
+   * Update an existing Memo (PATCH) on the active account's surface. When
+   * `createSeconds` is given we also correct create_time; if that variant fails
+   * we retry content-only. Returns true on success.
    */
-  private async updateMemo(baseUrl: string, id: string, content: string, attachmentNames: string[] = []): Promise<boolean> {
+  private async updateMemo(baseUrl: string, id: string, content: string, attachmentNames: string[] = [], createSeconds: number | null = null): Promise<boolean> {
     const headers = {
-      Authorization: `Bearer ${this.getAccessToken()}`,
+      Authorization: 'Bearer ' + this.getAccessToken(),
       'Content-Type': 'application/json'
     };
-    const name = `memos/${id}`;
-    // Known-good for recent Memos: PATCH the memo with ?updateMask=content and a
-    // plain {content} body. Try a couple of variants for other versions.
-    const attempts: { path: string; method: string; body: string }[] = [
-      { path: `/api/memos/${id}?updateMask=content`, method: 'PATCH', body: JSON.stringify({ content }) },
-      { path: `/api/memos/${id}`, method: 'PATCH', body: JSON.stringify({ content }) },
-      { path: `/api/v1/${name}?updateMask=content`, method: 'PATCH', body: JSON.stringify({ content }) }
-    ];
+    const createTime = createSeconds != null ? this.toRfc3339(createSeconds) : null;
+    const memoPath = this.activePrefix() + '/memos/' + id;
+    const attempts: { path: string; method: string; body: string }[] = [];
+    if (createTime) {
+      attempts.push({ path: memoPath + '?updateMask=content,create_time', method: 'PATCH', body: JSON.stringify({ content, createTime }) });
+    }
+    attempts.push(
+      { path: memoPath + '?updateMask=content', method: 'PATCH', body: JSON.stringify({ content }) },
+      { path: memoPath, method: 'PATCH', body: JSON.stringify({ content }) }
+    );
     let ok = false;
     for (const a of attempts) {
       let res;
       try {
-        res = await requestUrl({ url: `${baseUrl}${a.path}`, method: a.method, headers, body: a.body });
+        res = await this.apiRequest({ url: baseUrl + a.path, method: a.method, headers, body: a.body });
       } catch {
         continue;
       }
       if (res.status >= 200 && res.status < 300) {
         const json = res.json as MemosWriteResponse | null;
         if (json && typeof json === 'object' && (json.name || (json.memo && json.memo.name))) { ok = true; break; }
+      } else if (this.isMissingEndpoint(res.status)) {
+        this.assertSurface(res.status);
       }
     }
     if (ok && attachmentNames.length > 0) {
@@ -1996,31 +2672,19 @@ export default class MemosSyncPlugin extends Plugin {
 
   /** Declaratively set the full attachment set for a memo (best-effort). */
   private async setMemoAttachments(baseUrl: string, memoIdTail: string, attachmentNames: string[]): Promise<void> {
-    const name = `memos/${memoIdTail}`;
     const body = JSON.stringify({ attachments: attachmentNames.map((n) => ({ name: n })) });
-    const attempts: { path: string; method: string }[] = [
-      { path: `/api/memos/${memoIdTail}/attachments`, method: 'PATCH' },
-      { path: `/api/v1/${name}/attachments`, method: 'PATCH' },
-      { path: `/api/v1/${name}/attachments?updateMask=attachments`, method: 'PATCH' }
-    ];
-    for (const a of attempts) {
-      try {
-        const res = await requestUrl({
-          url: `${baseUrl}${a.path}`,
-          method: a.method,
-          headers: { Authorization: `Bearer ${this.getAccessToken()}`, 'Content-Type': 'application/json' },
-          body
-        });
-        if (res.status >= 200 && res.status < 300) return;
-      } catch {
-        continue;
-      }
-    }
+    const headers = { Authorization: 'Bearer ' + this.getAccessToken(), 'Content-Type': 'application/json' };
+    const path = this.activePrefix() + '/memos/' + memoIdTail + '/attachments';
+    try {
+      await this.apiRequest({ url: baseUrl + path, method: 'PATCH', headers, body });
+    } catch { /* best-effort */ }
   }
 
   // ---------------------------------------------------------------------
   // Marker migration: replace old markers with new ones in every .md under
-  // the target folder. Preserves the content between the markers.
+  // EACH account's target folder. Markers are global, so the replacement spans
+  // all accounts' folders (but never outside them). Preserves content between
+  // the markers. Ignores the sync-days limit — every matching note is rewritten.
   // ---------------------------------------------------------------------
   async migrateMarkersInVault(
     oldPairs: { start: string; end: string }[],
@@ -2030,17 +2694,31 @@ export default class MemosSyncPlugin extends Plugin {
     const newStart = buildStartTag(newStartInner);
     const newEnd = buildEndTag(newEndInner);
 
-    const root = normalizePath(this.settings.targetFolder || 'Memos');
+    // Collect the root folder of every account (enabled or not — a disabled
+    // account still owns notes whose markers should migrate).
+    const roots: string[] = [];
+    for (const acc of this.settings.accounts) {
+      const r = normalizePath((acc.targetFolder || '').trim());
+      if (r && !roots.includes(r)) roots.push(r);
+    }
+    // Fallback: if no accounts configured, still migrate the default folder.
+    if (roots.length === 0) roots.push(normalizePath('Memos'));
+
+    // Gather files, de-duplicating ones reachable from overlapping roots.
+    const seen = new Set<string>();
     const files: TFile[] = [];
     const walk = (folderPath: string) => {
       const folder = this.app.vault.getAbstractFileByPath(folderPath);
       if (!(folder instanceof TFolder)) return;
       for (const child of folder.children) {
-        if (child instanceof TFile && child.extension === 'md') files.push(child);
-        else if (child instanceof TFolder) walk(child.path);
+        if (child instanceof TFile && child.extension === 'md') {
+          if (!seen.has(child.path)) { seen.add(child.path); files.push(child); }
+        } else if (child instanceof TFolder) {
+          walk(child.path);
+        }
       }
     };
-    walk(root);
+    for (const root of roots) walk(root);
 
     let changed = 0;
     for (const file of files) {
@@ -2060,7 +2738,7 @@ export default class MemosSyncPlugin extends Plugin {
         changed++;
       }
     }
-    new Notice(T.noticeMarkersUpdated(changed, root));
+    new Notice(T.noticeMarkersUpdated(changed, roots.join(', ')));
   }
 }
 
@@ -2070,99 +2748,50 @@ export default class MemosSyncPlugin extends Plugin {
 
 class MemosSyncSettingTab extends PluginSettingTab {
   plugin: MemosSyncPlugin;
+  /** In-tab navigation state: 'list' (overview) or an account detail page. */
+  private view: { mode: 'list' } | { mode: 'edit'; draft: MemosAccount; isNew: boolean } = { mode: 'list' };
+  /** Error sink for the account detail page (set by renderAccountPage). */
+  private pageErrorEl: HTMLElement | null = null;
+
   constructor(app: App, plugin: MemosSyncPlugin) {
     super(app, plugin);
     this.plugin = plugin;
   }
 
   // -------------------------------------------------------------------------
-  // Declarative settings API (Obsidian 1.13.0+). Settings defined here are
-  // indexed by the settings search. minAppVersion is 1.13.0, so this is the
-  // only rendering path.
+  // Declarative settings API (Obsidian 1.13.0+). A single custom-render group
+  // hosts the shared, view-switching renderer so the accounts list and the
+  // account detail page work identically on 1.13+ and on the legacy display()
+  // path. Global behaviour toggles stay declarative controls.
   // -------------------------------------------------------------------------
   getSettingDefinitions(): SettingDefinitionItem[] {
+    if (this.view.mode === 'list') {
+      return [
+        {
+          type: 'group',
+          heading: T.accountSectionHeading,
+          items: [
+            { name: '', render: (setting) => { setting.settingEl.addClass('memos-sync-fullwidth'); this.renderList(setting.settingEl); } }
+          ]
+        },
+        {
+          type: 'group',
+          heading: T.headBehavior,
+          items: [
+            { name: T.syncOnStartupName, desc: T.syncOnStartupDesc, control: { type: 'toggle', key: 'syncOnStartup' } },
+            { name: T.autoSyncName, desc: T.autoSyncDesc, control: { type: 'number', key: 'autoSyncInterval', defaultValue: 0 } },
+            { name: T.debugLogName, desc: T.debugLogDesc, control: { type: 'toggle', key: 'debugLog' } }
+          ]
+        }
+      ];
+    }
+    // Detail page: one full-width custom-render host.
     return [
       {
         type: 'group',
-        heading: T.headServer,
+        heading: '',
         items: [
-          {
-            name: T.primaryUrlName, desc: T.primaryUrlDesc,
-            control: { type: 'text', key: 'primaryUrl', placeholder: 'https://memos.example.com' }
-          },
-          {
-            name: T.fallbackUrlName, desc: T.fallbackUrlDesc,
-            control: { type: 'text', key: 'fallbackUrl', placeholder: 'http://127.0.0.1:5230' }
-          },
-          {
-            name: T.accessTokenName, desc: T.accessTokenDesc,
-            control: { type: 'secret', key: 'accessToken' }
-          }
-        ]
-      },
-      {
-        type: 'group',
-        heading: T.headStorage,
-        items: [
-          {
-            name: T.targetFolderName, desc: T.targetFolderDesc,
-            control: { type: 'folder', key: 'targetFolder', placeholder: 'Memos' }
-          },
-          {
-            name: T.dateFolderName, desc: T.dateFolderDesc,
-            control: { type: 'text', key: 'dateFolderFormat', placeholder: 'YYYY/MM' }
-          },
-          {
-            name: T.attachmentsFolderName, desc: T.attachmentsFolderDesc,
-            control: { type: 'folder', key: 'attachmentsFolder', placeholder: 'Attachments' }
-          },
-          {
-            name: T.downloadAttachmentsName, desc: T.downloadAttachmentsDesc,
-            control: { type: 'toggle', key: 'downloadAttachments' }
-          },
-          {
-            name: T.pushAttachmentsName, desc: T.pushAttachmentsDesc,
-            control: { type: 'toggle', key: 'pushAttachments' }
-          }
-        ]
-      },
-      {
-        type: 'group',
-        heading: T.headMarkers,
-        items: [
-          { name: T.markersHint, render: (setting) => { setting.settingEl.addClass('memos-sync-marker-hint'); } },
-          {
-            name: T.startMarkerName, desc: T.startMarkerDesc,
-            render: (setting) => { setting.setName(T.startMarkerName).setDesc(T.startMarkerDesc); this.renderMarkerInput(setting, 'start'); }
-          },
-          {
-            name: T.endMarkerName, desc: T.endMarkerDesc,
-            render: (setting) => { setting.setName(T.endMarkerName).setDesc(T.endMarkerDesc); this.renderMarkerInput(setting, 'end'); }
-          },
-          {
-            name: T.resetMarkersName, desc: T.resetMarkersDesc,
-            action: () => { void this.resetMarkers(); }
-          }
-        ]
-      },
-      {
-        type: 'group',
-        heading: T.headBehavior,
-        items: [
-          {
-            name: T.syncDaysName, desc: T.syncDaysDesc,
-            control: {
-              type: 'number', key: 'syncDaysLimit', defaultValue: 0, placeholder: '30', min: 0
-            }
-          },
-          {
-            name: T.syncOnStartupName, desc: T.syncOnStartupDesc,
-            control: { type: 'toggle', key: 'syncOnStartup' }
-          },
-          {
-            name: T.autoSyncName, desc: T.autoSyncDesc,
-            control: { type: 'number', key: 'autoSyncInterval', defaultValue: 0 }
-          }
+          { name: '', render: (setting) => { setting.settingEl.addClass('memos-sync-fullwidth'); this.renderAccountPage(setting.settingEl); } }
         ]
       }
     ];
@@ -2175,15 +2804,253 @@ class MemosSyncSettingTab extends PluginSettingTab {
 
   async setControlValue(key: string, value: unknown): Promise<void> {
     const settings = this.plugin.settings as unknown as Record<string, unknown>;
-    if (key === 'syncDaysLimit' || key === 'autoSyncInterval') {
+    if (key === 'autoSyncInterval') {
       const n = typeof value === 'number' ? value : parseInt(String(value), 10);
       settings[key] = isNaN(n) || n < 0 ? 0 : Math.floor(n);
-    } else if (key === 'dateFolderFormat') {
-      settings[key] = String(value == null ? '' : value).trim();
     } else {
       settings[key] = value;
     }
     await this.plugin.saveSettings();
+  }
+
+  // -------------------------------------------------------------------------
+  // Imperative rendering — used on Obsidian < 1.13.0 (1.8.7+).
+  // getSettingDefinitions() handles 1.13+; this fallback keeps 1.8.7–1.12 working.
+  // -------------------------------------------------------------------------
+  display(): void {
+    const { containerEl } = this;
+    containerEl.empty();
+    if (this.view.mode === 'list') {
+      new Setting(containerEl).setName(T.accountSectionHeading).setHeading();
+      const accountsHost = containerEl.createDiv();
+      this.renderList(accountsHost);
+
+      new Setting(containerEl).setName(T.headBehavior).setHeading();
+      new Setting(containerEl)
+        .setName(T.syncOnStartupName)
+        .setDesc(T.syncOnStartupDesc)
+        .addToggle((t) => t.setValue(this.plugin.settings.syncOnStartup)
+          .onChange(async (v) => { this.plugin.settings.syncOnStartup = v; await this.plugin.saveSettings(); }));
+      new Setting(containerEl)
+        .setName(T.autoSyncName)
+        .setDesc(T.autoSyncDesc)
+        .addText((text) => text.setPlaceholder('0').setValue(String(this.plugin.settings.autoSyncInterval))
+          .onChange(async (v) => {
+            const p = parseInt(v, 10);
+            this.plugin.settings.autoSyncInterval = isNaN(p) || p < 0 ? 0 : p;
+            await this.plugin.saveSettings();
+          }));
+      new Setting(containerEl)
+        .setName(T.debugLogName)
+        .setDesc(T.debugLogDesc)
+        .addToggle((t) => t.setValue(this.plugin.settings.debugLog)
+          .onChange(async (v) => { this.plugin.settings.debugLog = v; await this.plugin.saveSettings(); }));
+    } else {
+      this.renderAccountPage(containerEl);
+    }
+  }
+
+  /** Re-render whichever path this Obsidian version uses. */
+  private refresh() {
+    const tab = this as unknown as { update?: () => void };
+    if (typeof tab.update === 'function') {
+      tab.update();
+    } else {
+      this.display();
+    }
+  }
+
+  private goToList() {
+    this.view = { mode: 'list' };
+    this.refresh();
+  }
+
+  // -------------------------------------------------------------------------
+  // LIST view: header controls + account cards + global markers.
+  // -------------------------------------------------------------------------
+  private renderList(host: HTMLElement) {
+    host.empty();
+    host.addClass('memos-sync-fullwidth');
+
+    const addBtn = host.createEl('button', { text: '＋ ' + T.accountAddButton, cls: 'mod-cta' });
+    addBtn.setCssStyles({ marginBottom: '12px' });
+    addBtn.addEventListener('click', () => { this.openAccountPage(null); });
+
+    const accounts = this.plugin.settings.accounts;
+    if (accounts.length === 0) {
+      const p = host.createEl('p', { cls: 'setting-item-description', text: T.accountEmptyHint });
+      p.setCssStyles({ marginTop: '4px' });
+    } else {
+      for (const acc of accounts) {
+        const card = host.createDiv({ cls: 'memos-sync-account-card' });
+        card.setCssStyles({
+          border: '1px solid var(--background-modifier-border)',
+          borderRadius: '8px',
+          padding: '12px',
+          marginBottom: '10px',
+          opacity: acc.enabled ? '1' : '0.6'
+        });
+
+        const header = card.createDiv();
+        header.setCssStyles({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' });
+        const nameEl = header.createSpan({ text: acc.name });
+        nameEl.setCssStyles({ fontWeight: '600', fontSize: '1.05em' });
+
+        const enableWrap = header.createDiv();
+        enableWrap.setCssStyles({ display: 'flex', alignItems: 'center', gap: '6px' });
+        enableWrap.createSpan({ text: T.accountEnableLabel, cls: 'setting-item-description' });
+        const toggle = enableWrap.createEl('input', { type: 'checkbox' });
+        toggle.checked = acc.enabled;
+        toggle.addEventListener('change', () => {
+          acc.enabled = toggle.checked;
+          void this.plugin.saveSettings().then(() => this.refresh());
+        });
+
+        const meta = card.createDiv({ cls: 'setting-item-description' });
+        meta.setText(`URL: ${acc.primaryUrl || '—'}    |    ${T.targetFolderName}: ${acc.targetFolder || '—'}    |    ${T.attachmentsFolderName}: ${acc.attachmentsFolder || '—'}`);
+        meta.setCssStyles({ marginTop: '6px' });
+
+        const actions = card.createDiv();
+        actions.setCssStyles({ display: 'flex', gap: '8px', marginTop: '8px' });
+        const editBtn = actions.createEl('button', { text: T.accountEditButton });
+        editBtn.addEventListener('click', () => { this.openAccountPage(acc); });
+        const delBtn = actions.createEl('button', { text: T.accountDeleteButton, cls: 'mod-warning' });
+        delBtn.addEventListener('click', () => { void this.confirmDeleteAccount(acc); });
+      }
+    }
+
+    // Global sync markers section (vertical, full width).
+    const markerSetting = new Setting(host).setName(T.headMarkers).setHeading();
+    markerSetting.settingEl.setCssStyles({ marginTop: '20px' });
+    const markerHost = host.createDiv({ cls: 'memos-sync-marker-section' });
+    this.renderGlobalMarkers(markerHost);
+  }
+
+  // -------------------------------------------------------------------------
+  // DETAIL view: a full-page account editor (replaces the old modal) with a
+  // back arrow in the header, mirroring native settings sub-pages.
+  // -------------------------------------------------------------------------
+  private openAccountPage(acc: MemosAccount | null) {
+    const draft = acc ? { ...acc } : newAccount(this.suggestAccountName());
+    this.view = { mode: 'edit', draft, isNew: acc === null };
+    this.refresh();
+  }
+
+  private renderAccountPage(host: HTMLElement) {
+    if (this.view.mode !== 'edit') return;
+    const { draft, isNew } = this.view;
+    host.empty();
+    host.addClass('memos-sync-fullwidth');
+
+    // Header: back arrow + title.
+    const header = host.createDiv({ cls: 'memos-sync-page-header' });
+    header.setCssStyles({ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' });
+    const back = header.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': T.accountBackButton } });
+    back.setText('←');
+    back.setCssStyles({ fontSize: '1.2em', lineHeight: '1' });
+    back.addEventListener('click', () => { this.goToList(); });
+    const titleSetting = new Setting(header).setName(isNew ? T.accountEditNewTitle : T.accountEditTitle(draft.name)).setHeading();
+    titleSetting.settingEl.setCssStyles({ margin: '0', padding: '0', border: 'none', flex: '1' });
+
+    const errorEl = host.createDiv();
+    errorEl.setCssStyles({ color: 'var(--text-error)', marginBottom: '8px', minHeight: '1em' });
+    this.pageErrorEl = errorEl;
+
+    new Setting(host)
+      .setName(T.accountFieldName)
+      .setDesc(T.accountFieldNameDesc)
+      .addText((text) => text.setValue(draft.name).onChange((v) => { draft.name = v; }));
+
+    new Setting(host).setName(T.headServer).setHeading();
+    new Setting(host)
+      .setName(T.primaryUrlName).setDesc(T.primaryUrlDesc)
+      .addText((text) => { text.setPlaceholder('https://memos.example.com').setValue(draft.primaryUrl).onChange((v) => { draft.primaryUrl = v; }); });
+    new Setting(host)
+      .setName(T.fallbackUrlName).setDesc(T.fallbackUrlDesc)
+      .addText((text) => { text.setPlaceholder('http://127.0.0.1:5230').setValue(draft.fallbackUrl).onChange((v) => { draft.fallbackUrl = v; }); });
+    new Setting(host)
+      .setName(T.accessTokenName).setDesc(T.accessTokenDesc)
+      .addText((text) => {
+        text.inputEl.type = 'password';
+        text.setPlaceholder('memos_pat_...').setValue(draft.accessToken).onChange((v) => { draft.accessToken = v; });
+      });
+    new Setting(host)
+      .setName(T.apiFlavorName).setDesc(T.apiFlavorDesc)
+      .addDropdown((dd) => {
+        dd.addOption('modern', T.apiFlavorModern);
+        dd.addOption('v1', T.apiFlavorV1);
+        dd.setValue(draft.apiFlavor === 'modern' ? 'modern' : 'v1');
+        dd.onChange((v) => {
+          draft.apiFlavor = (v === 'modern' ? 'modern' : 'v1');
+        });
+      });
+
+    new Setting(host).setName(T.headStorage).setHeading();
+    new Setting(host)
+      .setName(T.targetFolderName).setDesc(T.targetFolderDesc)
+      .addText((text) => {
+        new FolderSuggest(this.app, text.inputEl);
+        text.setPlaceholder('Memos').setValue(draft.targetFolder).onChange((v) => { draft.targetFolder = v; });
+      });
+    new Setting(host)
+      .setName(T.dateFolderName).setDesc(T.dateFolderDesc)
+      .addText((text) => text.setPlaceholder('YYYY/MM').setValue(draft.dateFolderFormat).onChange((v) => { draft.dateFolderFormat = v.trim(); }));
+    new Setting(host)
+      .setName(T.attachmentsFolderName).setDesc(T.attachmentsFolderDesc)
+      .addText((text) => {
+        new FolderSuggest(this.app, text.inputEl);
+        text.setPlaceholder('Attachments').setValue(draft.attachmentsFolder).onChange((v) => { draft.attachmentsFolder = v; });
+      });
+    new Setting(host)
+      .setName(T.downloadAttachmentsName).setDesc(T.downloadAttachmentsDesc)
+      .addToggle((t) => t.setValue(draft.downloadAttachments).onChange((v) => { draft.downloadAttachments = v; }));
+    new Setting(host)
+      .setName(T.pushAttachmentsName).setDesc(T.pushAttachmentsDesc)
+      .addToggle((t) => t.setValue(draft.pushAttachments).onChange((v) => { draft.pushAttachments = v; }));
+
+    new Setting(host).setName(T.headBehavior).setHeading();
+    new Setting(host)
+      .setName(T.syncDaysName).setDesc(T.syncDaysDesc)
+      .addText((text) => text.setPlaceholder('30').setValue(String(draft.syncDaysLimit))
+        .onChange((v) => {
+          const p = parseInt(v, 10);
+          draft.syncDaysLimit = isNaN(p) || p < 0 ? 0 : p;
+        }));
+
+    const buttons = host.createDiv({ cls: 'modal-button-container' });
+    buttons.setCssStyles({ marginTop: '12px' });
+    buttons.createEl('button', { text: T.accountCancelButton })
+      .addEventListener('click', () => { this.goToList(); });
+    buttons.createEl('button', { text: T.accountSaveButton, cls: 'mod-cta' })
+      .addEventListener('click', () => { void this.commitAccountPage(); });
+  }
+
+  private async commitAccountPage() {
+    if (this.view.mode !== 'edit' || !this.pageErrorEl) return;
+    const { draft, isNew } = this.view;
+    const err = validateAccountDraft(this.plugin, draft, isNew);
+    if (err) { this.pageErrorEl.setText(err); return; }
+    const saved: MemosAccount = { ...draft };
+    if (!isNew) {
+      const idx = this.plugin.settings.accounts.findIndex((a) => a.id === saved.id);
+      if (idx >= 0) this.plugin.settings.accounts[idx] = saved;
+    } else {
+      this.plugin.settings.accounts.push(saved);
+    }
+    await this.plugin.saveSettings();
+    new Notice(T.accountSaved(saved.name));
+    this.goToList();
+  }
+
+  private renderGlobalMarkers(host: HTMLElement) {
+    const hint = host.createEl('p', { cls: 'setting-item-description', text: T.markersHint });
+    hint.setCssStyles({ marginBottom: '8px', whiteSpace: 'normal' });
+    this.renderMarkerInput(new Setting(host).setName(T.startMarkerName).setDesc(T.startMarkerDesc), 'start');
+    this.renderMarkerInput(new Setting(host).setName(T.endMarkerName).setDesc(T.endMarkerDesc), 'end');
+    new Setting(host)
+      .setName(T.resetMarkersName)
+      .setDesc(T.resetMarkersDesc)
+      .addButton((btn) => btn.setButtonText(T.resetButton).onClick(() => { void this.resetMarkers(); }));
   }
 
   /** Render a marker text input row (shared by declarative and legacy paths). */
@@ -2233,8 +3100,8 @@ class MemosSyncSettingTab extends PluginSettingTab {
           errorEl.setText(err);
           return;
         }
-        if (v === this.plugin.settings.startMarker && kind === 'start') return;
-        if (v === this.plugin.settings.endMarker && kind === 'end') return;
+        if (kind === 'start' && v === this.plugin.settings.startMarker) return;
+        if (kind === 'end' && v === this.plugin.settings.endMarker) return;
         lastValid = v;
         await commit(v);
         inputEl.value = kind === 'start' ? this.plugin.settings.startMarker : this.plugin.settings.endMarker;
@@ -2253,149 +3120,18 @@ class MemosSyncSettingTab extends PluginSettingTab {
   }
 
   /**
-   * Re-render the settings tab. On Obsidian 1.13+ this refreshes the
-   * declarative definitions; on older versions (1.8.7–1.12) it falls back to
-   * the imperative display(). update() is absent before 1.13.0.
-   */
-  private refresh() {
-    const tab = this as unknown as { update?: () => void };
-    if (typeof tab.update === 'function') {
-      tab.update();
-    } else {
-      this.display();
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // Imperative settings rendering. Only used on Obsidian < 1.13.0 (1.8.7+);
-  // on 1.13.0+ the declarative getSettingDefinitions() above is used instead
-  // and this display() is never called. Kept as the fallback so the plugin
-  // still works on 1.8.7–1.12.x.
-  // -------------------------------------------------------------------------
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-
-    new Setting(containerEl).setName(T.headServer).setHeading();
-    new Setting(containerEl)
-      .setName(T.primaryUrlName)
-      .setDesc(T.primaryUrlDesc)
-      .addText((text) => text.setPlaceholder('https://memos.example.com')
-        .setValue(this.plugin.settings.primaryUrl)
-        .onChange(async (v) => { this.plugin.settings.primaryUrl = v; await this.plugin.saveSettings(); }));
-
-    new Setting(containerEl)
-      .setName(T.fallbackUrlName)
-      .setDesc(T.fallbackUrlDesc)
-      .addText((text) => text.setPlaceholder('http://127.0.0.1:5230')
-        .setValue(this.plugin.settings.fallbackUrl)
-        .onChange(async (v) => { this.plugin.settings.fallbackUrl = v; await this.plugin.saveSettings(); }));
-
-    new Setting(containerEl)
-      .setName(T.accessTokenName)
-      .setDesc(T.accessTokenDesc)
-      .addText((text) => {
-        text.inputEl.type = 'password';
-        text.setPlaceholder('memos_pat_...')
-          .setValue(this.plugin.settings.accessToken)
-          .onChange(async (v) => { this.plugin.settings.accessToken = v; await this.plugin.saveSettings(); });
-      });
-
-    new Setting(containerEl).setName(T.headStorage).setHeading();
-    new Setting(containerEl)
-      .setName(T.targetFolderName)
-      .setDesc(T.targetFolderDesc)
-      .addText((text) => {
-        new FolderSuggest(this.app, text.inputEl);
-        text.setPlaceholder('Memos').setValue(this.plugin.settings.targetFolder)
-          .onChange(async (v) => { this.plugin.settings.targetFolder = v; await this.plugin.saveSettings(); });
-      });
-
-    new Setting(containerEl)
-      .setName(T.dateFolderName)
-      .setDesc(T.dateFolderDesc)
-      .addText((text) => text.setPlaceholder('YYYY/MM')
-        .setValue(this.plugin.settings.dateFolderFormat)
-        .onChange(async (v) => { this.plugin.settings.dateFolderFormat = v.trim(); await this.plugin.saveSettings(); }));
-
-    new Setting(containerEl)
-      .setName(T.attachmentsFolderName)
-      .setDesc(T.attachmentsFolderDesc)
-      .addText((text) => {
-        new FolderSuggest(this.app, text.inputEl);
-        text.setPlaceholder('Attachments').setValue(this.plugin.settings.attachmentsFolder)
-          .onChange(async (v) => { this.plugin.settings.attachmentsFolder = v; await this.plugin.saveSettings(); });
-      });
-
-    new Setting(containerEl)
-      .setName(T.downloadAttachmentsName)
-      .setDesc(T.downloadAttachmentsDesc)
-      .addToggle((t) => t.setValue(this.plugin.settings.downloadAttachments)
-        .onChange(async (v) => { this.plugin.settings.downloadAttachments = v; await this.plugin.saveSettings(); }));
-
-    new Setting(containerEl)
-      .setName(T.pushAttachmentsName)
-      .setDesc(T.pushAttachmentsDesc)
-      .addToggle((t) => t.setValue(this.plugin.settings.pushAttachments)
-        .onChange(async (v) => { this.plugin.settings.pushAttachments = v; await this.plugin.saveSettings(); }));
-
-    this.renderMarkerSettings(containerEl);
-
-    new Setting(containerEl).setName(T.headBehavior).setHeading();
-    new Setting(containerEl)
-      .setName(T.syncDaysName)
-      .setDesc(T.syncDaysDesc)
-      .addText((text) => text.setPlaceholder('30').setValue(String(this.plugin.settings.syncDaysLimit))
-        .onChange(async (v) => {
-          const p = parseInt(v, 10);
-          this.plugin.settings.syncDaysLimit = isNaN(p) || p < 0 ? 0 : p;
-          await this.plugin.saveSettings();
-        }));
-
-    new Setting(containerEl)
-      .setName(T.syncOnStartupName)
-      .setDesc(T.syncOnStartupDesc)
-      .addToggle((t) => t.setValue(this.plugin.settings.syncOnStartup)
-        .onChange(async (v) => { this.plugin.settings.syncOnStartup = v; await this.plugin.saveSettings(); }));
-
-    new Setting(containerEl)
-      .setName(T.autoSyncName)
-      .setDesc(T.autoSyncDesc)
-      .addText((text) => text.setPlaceholder('0').setValue(String(this.plugin.settings.autoSyncInterval))
-        .onChange(async (v) => {
-          const p = parseInt(v, 10);
-          this.plugin.settings.autoSyncInterval = isNaN(p) || p < 0 ? 0 : p;
-          await this.plugin.saveSettings();
-        }));
-  }
-
-  private renderMarkerSettings(containerEl: HTMLElement) {
-    new Setting(containerEl).setName(T.headMarkers).setHeading();
-
-    const hint = containerEl.createEl('p', { cls: 'setting-item-description' });
-    hint.setText(T.markersHint);
-    hint.setCssStyles({ marginBottom: '8px' });
-
-    this.renderMarkerInput(
-      new Setting(containerEl).setName(T.startMarkerName).setDesc(T.startMarkerDesc), 'start');
-    this.renderMarkerInput(
-      new Setting(containerEl).setName(T.endMarkerName).setDesc(T.endMarkerDesc), 'end');
-    new Setting(containerEl)
-      .setName(T.resetMarkersName)
-      .setDesc(T.resetMarkersDesc)
-      .addButton((btn) => btn.setButtonText(T.resetButton).onClick(() => { void this.resetMarkers(); }));
-  }
-
-  /**
-   * Persist a new start/end marker pair AFTER the user confirms a bulk rewrite
-   * of existing notes. On cancel the persisted values stay at the old ones and
-   * the caller re-renders the tab to restore the input fields.
+   * Persist a new global start/end marker pair AFTER the user confirms a bulk
+   * rewrite of existing notes. On cancel the persisted values stay at the old
+   * ones and the tab re-renders to restore the input fields.
    */
   private async applyMarkerChange(oldStart: string, oldEnd: string, newStart: string, newEnd: string) {
     const err = validateMarker(newStart, 'start', newEnd) || validateMarker(newEnd, 'end', newStart);
     if (err) { new Notice(T.noticeInvalidMarker(err)); return; }
 
-    const folderLabel = this.plugin.settings.targetFolder || 'Memos';
+    const folders = this.plugin.settings.accounts
+      .map((a) => (a.targetFolder || '').trim())
+      .filter((f) => f.length > 0);
+    const folderLabel = folders.length > 0 ? folders.join(', ') : 'Memos';
     const proceed = await new Promise<boolean>((resolve) => {
       new MarkerChangeModal(
         this.app, folderLabel,
@@ -2405,15 +3141,14 @@ class MemosSyncSettingTab extends PluginSettingTab {
     });
 
     if (!proceed) {
-      // Roll back: re-render so the text inputs show the still-persisted values.
       new Notice(T.noticeMarkerCancelled);
       this.refresh();
       return;
     }
 
-    // Persist first, then rewrite existing files using the OLD marker as source.
-    // Also include the legacy default markers so notes created before this
-    // feature (which used the hard-coded strings) are migrated too.
+    // Persist first, then rewrite existing files using the OLD markers as source.
+    // Include the legacy default markers so notes created before this feature
+    // are migrated too.
     const pairs: { start: string; end: string }[] = [{ start: oldStart, end: oldEnd }];
     if (oldStart !== LEGACY_START_MARKER || oldEnd !== LEGACY_END_MARKER) {
       pairs.push({ start: LEGACY_START_MARKER, end: LEGACY_END_MARKER });
@@ -2429,4 +3164,74 @@ class MemosSyncSettingTab extends PluginSettingTab {
     }
     this.refresh();
   }
+
+  // -------------------------------------------------------------------------
+  private suggestAccountName(): string {
+    const base = T.defaultAccountName;
+    const used = new Set(this.plugin.settings.accounts.map((a) => a.name.toLowerCase()));
+    if (!used.has(base.toLowerCase())) return base;
+    let i = 2;
+    while (used.has(`${base} ${i}`.toLowerCase())) i++;
+    return `${base} ${i}`;
+  }
+
+  private async confirmDeleteAccount(acc: MemosAccount) {
+    const ok = await new Promise<boolean>((resolve) => {
+      new ConfirmModal(this.app, T.accountDeleteTitle, T.accountDeleteBody(acc.name), T.accountDeleteOk, T.accountDeleteCancel, resolve).open();
+    });
+    if (!ok) return;
+    // Remove from settings.
+    this.plugin.settings.accounts = this.plugin.settings.accounts.filter((a) => a.id !== acc.id);
+    await this.plugin.saveSettings();
+    // Best-effort: delete the per-account attachment map and keychain secret.
+    try {
+      const mapPath = this.plugin['attachmentMapFile'](acc.id);
+      if (await this.app.vault.adapter.exists(mapPath)) await this.app.vault.adapter.remove(mapPath);
+    } catch { /* ignore */ }
+    try {
+      const secretStorage = (this.app as unknown as {
+        secretStorage?: { deleteSecret(id: string): void };
+      }).secretStorage;
+      if (secretStorage && typeof secretStorage.deleteSecret === 'function' && acc.accessToken) {
+        secretStorage.deleteSecret(acc.accessToken);
+      }
+    } catch { /* ignore */ }
+    new Notice(T.accountDeleted(acc.name));
+    this.refresh();
+  }
 }
+
+/**
+ * Validate an account draft against the other accounts. Returns an error string
+ * (already localised) or '' when valid. Rules:
+ *  - name non-empty and unique (case-insensitive, trimmed)
+ *  - targetFolder non-empty and not equal to another account's targetFolder
+ *  - attachmentsFolder not equal to another account's targetFolder or attachmentsFolder
+ */
+function normalizeFolderKey(f: string): string {
+  return normalizePath((f || '').trim()).replace(/^\/+|\/+$/g, '').toLowerCase();
+}
+
+function validateAccountDraft(plugin: MemosSyncPlugin, draft: MemosAccount, _isNew: boolean): string {
+  const name = (draft.name || '').trim();
+  if (!name) return T.errAccountNameEmpty;
+  const others = plugin.settings.accounts.filter((a) => a.id !== draft.id);
+  if (others.some((a) => a.name.trim().toLowerCase() === name.toLowerCase())) {
+    return T.errAccountNameDup(name);
+  }
+  const targetFolder = (draft.targetFolder || '').trim();
+  if (!targetFolder) return T.errAccountFolderEmpty;
+  const tKey = normalizeFolderKey(targetFolder);
+  const aKey = normalizeFolderKey(draft.attachmentsFolder);
+
+  for (const other of others) {
+    const oTarget = normalizeFolderKey(other.targetFolder);
+    const oAttach = normalizeFolderKey(other.attachmentsFolder);
+    if (tKey && tKey === oTarget) return T.errAccountFolderDup(targetFolder, other.name);
+    if (aKey && aKey === oTarget) return T.errAccountAttachDup(draft.attachmentsFolder, other.name);
+    if (aKey && aKey === oAttach) return T.errAccountAttachDup(draft.attachmentsFolder, other.name);
+    if (tKey && tKey === oAttach) return T.errAccountFolderDup(targetFolder, other.name);
+  }
+  return '';
+}
+

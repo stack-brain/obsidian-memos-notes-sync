@@ -2,6 +2,7 @@
 .vscode
 .codex
 .claude
+.openidea
 
 # Intellij
 *.iml
@@ -30,3 +31,4 @@ data.json
 .DS_Store
 
 tmp/
+spec/
