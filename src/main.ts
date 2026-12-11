@@ -1853,7 +1853,11 @@ export default class MemosSyncPlugin extends Plugin {
         if (uid) attachmentNames.push(uid);
       }
       // Strip the 📎 link lines from the memo content (keep them in the note).
-      memoContent = memoContent.replace(linkLineRe, "").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "");
+      // Only tidy up the gaps left behind when link lines were actually removed —
+      // never collapse blank lines the user wrote inside the memo body.
+      if (names.length > 0) {
+        memoContent = memoContent.replace(linkLineRe, "").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "");
+      }
     }
     if (stats.found > 0) {
       if (stats.failed > 0) {
@@ -1953,6 +1957,132 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   /**
+   * Decode the HTML entities that Memos (its web/rich-text editor) bakes into
+   * memo content — most commonly `&nbsp;` for leading/duplicated spaces, which
+   * would otherwise be pulled verbatim into the note as literal "&nbsp;".
+   * Only the handful of entities Memos actually emits are handled; anything
+   * else is left untouched so emoji/unicode in the memo is preserved.
+   *
+   * IMPORTANT: fenced code blocks (``` / ~~~), indented code blocks, and inline
+   * code spans (`...`) are left VERBATIM — inside code the user is usually
+   * demonstrating HTML source on purpose, so `&nbsp;` there must NOT be decoded.
+   * Only the surrounding prose is decoded.
+   */
+  private decodeMemosHtml(text: string): string {
+    if (!text) return text;
+    const decoded = this.mapOutsideCode(text, (s) => this.decodeEntities(s));
+    // Collapse whitespace-only prose lines (e.g. a lone "&nbsp;") to a
+    // truly empty line so the note shows a clean blank, never "&nbsp;" or " ".
+    // Code blocks were left verbatim by mapOutsideCode and are not affected.
+    return decoded
+      .split('\n')
+      .map((line) => (line.length > 0 && line.trim().length === 0 ? '' : line))
+      .join('\n');
+  }
+
+  /**
+   * Encode BLANK lines for the Memos payload before sending: every line that is
+   * empty or whitespace-only becomes a single `&nbsp;`. Memos renders each line
+   * as its own paragraph and COLLAPSES truly empty lines, so a plain blank line
+   * would vanish on the Memos side. `&nbsp;` keeps the line visible, making the
+   * Memos display match the local note. Code blocks are left untouched.
+   *
+   * This is the inverse of decodeMemosHtml and is used both for the content we
+   * SEND and (applied to remote content) as the common comparison basis, so a
+   * remote `&nbsp;` line and a local blank line are treated as equal.
+   */
+  private encodeBlankLinesForMemos(text: string): string {
+    if (!text) return text;
+    // Split around fenced/indented code blocks: only encode prose lines.
+    const lines = text.split('\n');
+    const out: string[] = [];
+    let fence: string | null = null;
+    for (const line of lines) {
+      const fm = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (fence === null && fm) {
+        fence = fm[1][0];
+        out.push(line);
+      } else if (fence !== null) {
+        out.push(line);
+        if (new RegExp(`^\\s{0,3}${fence === '`' ? '`' : '~'}{3,}\\s*$`).test(line)) fence = null;
+      } else if (/^(?: {4}|\t)/.test(line)) {
+        // Indented code line: keep verbatim.
+        out.push(line);
+      } else if (line.trim().length === 0) {
+        // Blank / whitespace-only prose line -> keep it visible on Memos.
+        out.push('&nbsp;');
+      } else {
+        out.push(line);
+      }
+    }
+    return out.join('\n');
+  }
+
+  /** Decode a single run of prose (no code context). `&amp;` last to avoid double-decoding. */
+  private decodeEntities(s: string): string {
+    return s
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#0*39;|&apos;/gi, "'")
+      .replace(/&#0*32;/g, ' ')
+      .replace(/&amp;/gi, '&');
+  }
+
+  /**
+   * Apply `fn` to every segment of `text` that is NOT inside a fenced code
+   * block, an indented code block, or an inline code span. Code segments are
+   * passed through untouched. Line-based for fenced/indented blocks, then a
+   * backtick-run scan for inline spans within the remaining prose.
+   */
+  private mapOutsideCode(text: string, fn: (s: string) => string): string {
+    const lines = text.split('\n');
+    const out: string[] = [];
+    let fence: string | null = null; // the opening fence marker currently open
+    for (const line of lines) {
+      const fm = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (fence === null) {
+        if (fm) {
+          // Opening fence: emit verbatim, enter fence mode.
+          fence = fm[1][0];
+          out.push(line);
+        } else if (/^(?: {4}|\t)/.test(line)) {
+          // Indented code block line: verbatim.
+          out.push(line);
+        } else {
+          // Prose line: decode entities outside inline code spans.
+          out.push(this.mapOutsideInlineCode(line, fn));
+        }
+      } else {
+        // Inside a fence: emit verbatim; close when a matching fence appears.
+        out.push(line);
+        if (new RegExp(`^\\s{0,3}${fence === '`' ? '`' : '~'}{3,}\\s*$`).test(line)) {
+          fence = null;
+        }
+      }
+    }
+    return out.join('\n');
+  }
+
+  /** Decode prose while leaving inline code spans (backtick runs) untouched. */
+  private mapOutsideInlineCode(line: string, fn: (s: string) => string): string {
+    // Split on inline-code spans: one or more backticks, non-greedy, closed by
+    // an equal-length run of backticks on the same line.
+    const re = /(`+)([\s\S]*?)\1/g;
+    let result = '';
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(line)) !== null) {
+      result += fn(line.slice(last, m.index));
+      result += m[0]; // whole `code` span verbatim
+      last = m.index + m[0].length;
+    }
+    result += fn(line.slice(last));
+    return result;
+  }
+
+  /**
    * Public entry: sync ONE account. Resolves the account from the active file
    * (or asks), then runs on the serial queue. Used by ribbon + "sync now".
    */
@@ -2000,7 +2130,7 @@ export default class MemosSyncPlugin extends Plugin {
         if (cutoffTs > 0 && dt.getTime() < cutoffTs) continue;
 
         const resources = m.attachments || m.resources || [];
-        let content = (m.content || '').trim();
+        let content = this.decodeMemosHtml((m.content || '').trim());
         let attLinks: string[] = [];
         if (this.active.downloadAttachments) {
           const loc = await this.localizeAttachments(baseUrl, content, resources, this.buildNotePath(dt));
@@ -2084,7 +2214,7 @@ export default class MemosSyncPlugin extends Plugin {
         if (this.buildNotePath(dt) !== file.path) continue;
 
         const resources = m.attachments || m.resources || [];
-        let content = (m.content || '').trim();
+        let content = this.decodeMemosHtml((m.content || '').trim());
         let attLinks: string[] = [];
         if (this.active.downloadAttachments) {
           const loc = await this.localizeAttachments(baseUrl, content, resources, file.path);
@@ -2233,7 +2363,10 @@ export default class MemosSyncPlugin extends Plugin {
       try {
         const { memos } = await this.fetchMemosFromServer();
         for (const m of memos) {
-          const c = (m.content || '').trim();
+          // Decode `&nbsp;` back to blanks, then re-encode blank lines the same
+          // way the outgoing payload does — so a stored `&nbsp;` line and a
+          // local blank line compare equal (no spurious UPDATE).
+          const c = this.encodeBlankLinesForMemos(this.decodeMemosHtml((m.content || '').trim()));
           const mid = this.memoId(m);
           remoteContents.add(c);
           remoteContentById.set(mid, c);
@@ -2268,7 +2401,11 @@ export default class MemosSyncPlugin extends Plugin {
           ? await this.prepareAttachments(baseUrl, rawContent, file, true)
           : { noteContent: rawContent, memoContent: rawContent, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
         const noteContent = prepared.noteContent;
-        const content = prepared.memoContent;
+        // Encode blank lines as `&nbsp;` for the Memos payload so the remote
+        // display keeps the blank lines the local note has. The comparison maps
+        // (below) store the same encoded form, so blank-line vs `&nbsp;` lines
+        // compare equal and a re-push does not spuriously UPDATE the memo.
+        const content = this.encodeBlankLinesForMemos(prepared.memoContent);
         const attachmentNames = prepared.attachmentNames;
         const newlyUploaded = prepared.newlyUploaded || [];
         // Entry already linked to a remote memo (has an id) -> UPDATE in place.
@@ -2371,7 +2508,7 @@ export default class MemosSyncPlugin extends Plugin {
     const prepared = this.active.pushAttachments
       ? await this.prepareAttachments(baseUrl, content, file, true)
       : { noteContent: content, memoContent: content, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
-    const id = await this.ensureRemoteContent(baseUrl, prepared.memoContent, file, index, prepared.attachmentNames);
+    const id = await this.ensureRemoteContent(baseUrl, this.encodeBlankLinesForMemos(prepared.memoContent), file, index, prepared.attachmentNames);
     if (id === undefined) {
       new Notice(T.noticePushFailed('create failed'));
       return;
@@ -2394,7 +2531,7 @@ export default class MemosSyncPlugin extends Plugin {
     try {
       const { memos } = await this.fetchMemosFromServer();
       for (const m of memos) {
-        const c = (m.content || '').trim();
+        const c = this.encodeBlankLinesForMemos(this.decodeMemosHtml((m.content || '').trim()));
         contents.add(c);
         if (!idByContent.has(c)) idByContent.set(c, this.memoId(m));
       }
@@ -2505,7 +2642,7 @@ export default class MemosSyncPlugin extends Plugin {
     const prepared = this.active.pushAttachments
       ? await this.prepareAttachments(baseUrl, content, file, false)
       : { noteContent: content, memoContent: content, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
-    const id = await this.ensureRemoteContent(baseUrl, prepared.memoContent, file, index, prepared.attachmentNames);
+    const id = await this.ensureRemoteContent(baseUrl, this.encodeBlankLinesForMemos(prepared.memoContent), file, index, prepared.attachmentNames);
     if (id === undefined) { new Notice(T.noticePushFailed('create failed')); return; }
 
     const startTag = this.startTag;
@@ -2529,7 +2666,7 @@ export default class MemosSyncPlugin extends Plugin {
     const prepared = this.active.pushAttachments
       ? await this.prepareAttachments(baseUrl, content, file, false)
       : { noteContent: content, memoContent: content, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
-    const id = await this.ensureRemoteContent(baseUrl, prepared.memoContent, file, index, prepared.attachmentNames);
+    const id = await this.ensureRemoteContent(baseUrl, this.encodeBlankLinesForMemos(prepared.memoContent), file, index, prepared.attachmentNames);
     if (id === undefined) { new Notice(T.noticePushFailed('create failed')); return; }
 
     const text = await this.app.vault.read(file);
