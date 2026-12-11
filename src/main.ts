@@ -842,6 +842,23 @@ export default class MemosSyncPlugin extends Plugin {
   private attachmentUploadCache = new Map<string, string>();
   /** Last upload error detail (for diagnostics). */
   private lastUploadError = "";
+
+  /** Last write (create/update memo) error detail — used to detect a stale
+   *  attachment uid that no longer exists on the server. */
+  private lastWriteError = "";
+
+  /** True when a server write failed because a referenced attachment uid does
+   *  not exist on the server (stale attachment-map entry). */
+  private isAttachmentNotFoundError(text: string): boolean {
+    return /attachment not found/i.test(text || "");
+  }
+
+  /** Drop one uid from the persisted attachment maps so it is re-uploaded next time. */
+  private invalidateAttachmentUid(uid: string): void {
+    if (!uid) return;
+    for (const [k, v] of Array.from(this.attachmentByPath)) { if (v === uid) this.attachmentByPath.delete(k); }
+    for (const [k, v] of Array.from(this.attachmentByNameSize)) { if (v === uid) this.attachmentByNameSize.delete(k); }
+  }
   /**
    * Attachment map (Plan A): maps a local attachment to its Memos attachment
    * name ("attachments/<uid>"). NOT stored in note text, so it cannot be lost
@@ -1067,9 +1084,17 @@ export default class MemosSyncPlugin extends Plugin {
       const path = this.attachmentMapFile(accountId);
       if (!(await this.app.vault.adapter.exists(path))) return;
       const raw = await this.app.vault.adapter.read(path);
-      const obj = JSON.parse(raw) as { byPath?: Record<string,string>; byNameSize?: Record<string,string> };
+      const obj = JSON.parse(raw) as { byPath?: Record<string,string>; byNameHash?: Record<string,string>; byNameSize?: Record<string,string> };
       this.attachmentByPath = new Map(Object.entries(obj.byPath || {}));
-      this.attachmentByNameSize = new Map(Object.entries(obj.byNameSize || {}));
+      // Only accept content-hash keys (`name:<64 hex>`). Legacy `name:<size>`
+      // keys are UNRELIABLE (file size differs across systems and two distinct
+      // files can share name+size), so they are dropped — the attachment will
+      // simply be re-uploaded once and re-recorded under the hash key.
+      const hashOnly: Record<string, string> = {};
+      for (const [k, v] of Object.entries(obj.byNameHash || obj.byNameSize || {})) {
+        if (/:[0-9a-f]{64}$/i.test(k)) hashOnly[k] = v;
+      }
+      this.attachmentByNameSize = new Map(Object.entries(hashOnly));
     } catch {
       // Ignore: a missing or unreadable map just starts empty.
     }
@@ -1078,7 +1103,7 @@ export default class MemosSyncPlugin extends Plugin {
   private async persistAttachmentMap(): Promise<void> {
     try {
       const path = this.attachmentMapFile(this.active ? this.active.id : undefined);
-      const data = JSON.stringify({ byPath: Object.fromEntries(this.attachmentByPath), byNameSize: Object.fromEntries(this.attachmentByNameSize) }, null, 0);
+      const data = JSON.stringify({ byPath: Object.fromEntries(this.attachmentByPath), byNameHash: Object.fromEntries(this.attachmentByNameSize) }, null, 0);
       await this.app.vault.adapter.write(path, data);
     } catch {
       // Ignore: a failed persist only loses the reuse cache, not data.
@@ -1216,23 +1241,49 @@ export default class MemosSyncPlugin extends Plugin {
     });
   }
 
-  /** name+size fallback key so a renamed/moved attachment is still recognised. */
-  private nameSizeKey(f: TFile): string {
-    return `${f.name}:${f.stat.size}`;
+  /**
+   * Content hash of a local file (sha256, hex), cached per file path for the
+   * duration of a push so the same file is not re-read repeatedly. File SIZE is
+   * NOT reliable across systems (the same bytes can report different sizes on
+   * different platforms/encodings), so the reuse key must be based on content.
+   */
+  private hashCache = new Map<string, string>();
+  private async hashFile(f: TFile): Promise<string> {
+    const cached = this.hashCache.get(f.path);
+    if (cached) return cached;
+    try {
+      const buf = await this.app.vault.readBinary(f);
+      const digest = await crypto.subtle.digest('SHA-256', buf);
+      const hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      this.hashCache.set(f.path, hex);
+      return hex;
+    } catch {
+      return '';
+    }
   }
 
-  /** Look up an existing Memos attachment name for a local file (by path, then name+size). */
-  private lookupAttachmentUid(f: TFile): string | null {
-    // Prefer the name+size key (survives move/rename); fall back to path.
-    // If a same-path file changed size, name+size misses and we re-upload,
-    // which is the correct behaviour (content changed).
-    return this.attachmentByNameSize.get(this.nameSizeKey(f)) || this.attachmentByPath.get(f.path) || null;
+  /** Name+content-hash key so a renamed/moved attachment with identical bytes is
+   *  still recognised, WITHOUT trusting file size (unreliable across systems). */
+  private async contentKey(f: TFile): Promise<string> {
+    const hash = await this.hashFile(f);
+    return hash ? `${f.name}:${hash}` : '';
+  }
+
+  /** Look up an existing Memos attachment name for a local file (by path, then name+content-hash). */
+  private async lookupAttachmentUid(f: TFile): Promise<string | null> {
+    // Exact path first (cheapest, most precise). The content-hash key survives
+    // move/rename and is immune to cross-system size differences.
+    const byPath = this.attachmentByPath.get(f.path);
+    if (byPath) return byPath;
+    const key = await this.contentKey(f);
+    return (key && this.attachmentByNameSize.get(key)) || null;
   }
 
   /** Record the local file -> Memos attachment mapping (both keys) and persist. */
   private async recordAttachmentUid(f: TFile, attName: string, persist = true): Promise<void> {
     this.attachmentByPath.set(f.path, attName);
-    this.attachmentByNameSize.set(this.nameSizeKey(f), attName);
+    const key = await this.contentKey(f);
+    if (key) this.attachmentByNameSize.set(key, attName);
     if (persist) await this.persistAttachmentMap();
   }
 
@@ -1520,7 +1571,16 @@ export default class MemosSyncPlugin extends Plugin {
       const name = r.name || "";
       const uid = name.includes("/") ? name.split("/").pop() as string : name;
       const filename = r.filename || "attachment.bin";
-      const targetPath = normalizePath(`${this.active.attachmentsFolder}/${filename}`);
+      // NEVER name the local file by the raw `filename` alone: two different
+      // attachments frequently share a filename (e.g. Obsidian names every
+      // pasted screenshot "image.png"), and `assets/image.png` would then be
+      // downloaded once and REUSED for the second uid — collapsing two distinct
+      // images into one. Disambiguate with a short uid suffix so distinct uids
+      // always map to distinct local files.
+      const uidTag = uid.slice(0, 8) || "att";
+      const dot = filename.lastIndexOf(".");
+      const safeName = dot > 0 ? `${filename.slice(0, dot)}-${uidTag}${filename.slice(dot)}` : `${filename}-${uidTag}`;
+      const targetPath = normalizePath(`${this.active.attachmentsFolder}/${safeName}`);
       if (!this.app.vault.getAbstractFileByPath(targetPath)) {
         await this.ensureFolder(this.active.attachmentsFolder);
         const headers = { Authorization: `Bearer ${this.getAccessToken()}` };
@@ -1587,12 +1647,35 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   /**
-   * Replace every image whose target path contains `basename` (encoded or not),
-   * dropping any trailing %%memos-att%% marker, with makeReplacement(altText).
+   * Replace an image reference with makeReplacement(altText), dropping any
+   * trailing %%memos-att%% marker.
+   *
+   * When `origTarget` is given we replace EXACTLY ONE occurrence whose path
+   * equals that original reference (decoded, basename-insensitive for spaces).
+   * This is what prevents two DIFFERENT images that happen to share a filename
+   * (e.g. every pasted screenshot named "image.png") from collapsing onto the
+   * same rewritten link — basename-only matching used to rewrite BOTH spots to
+   * the first uid, making two distinct pictures render as one.
+   *
+   * Fallback (origTarget undefined) keeps the legacy basename-substring match
+   * for callers that only know a basename.
    */
-  private rebuildImage(content: string, basename: string, makeReplacement: (alt: string) => string): string {
+  private rebuildImage(content: string, basename: string, makeReplacement: (alt: string) => string, origTarget?: string): string {
     const enc = basename.replace(/ /g, "%20");
+    const norm = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+    const wantExact = origTarget != null ? norm(origTarget).trim() : null;
+    let replaced = false;
     return content.replace(/!\[([^\]]*)\]\(([^)]*)\)[ \t]*(%%memos-att:[^%]*%%)?/g, (full: string, alt: string, path: string, _marker: string) => {
+      if (wantExact != null) {
+        // Replace the FIRST not-yet-replaced occurrence of this exact target.
+        // Callers iterate results in document order (one res per source ref), so
+        // repeated identical refs are consumed one at a time, in order.
+        if (!replaced && norm(path).trim() === wantExact) {
+          replaced = true;
+          return makeReplacement((alt || "").trim());
+        }
+        return full;
+      }
       if (path.indexOf(basename) >= 0 || path.indexOf(enc) >= 0) {
         return makeReplacement((alt || "").trim());
       }
@@ -1776,19 +1859,22 @@ export default class MemosSyncPlugin extends Plugin {
    * `isBlock=true` when `content` is the sync-block body (so we can re-read it).
    */
   private async prepareAttachments(
-    baseUrl: string, content: string, file: TFile, isBlock = true
+    baseUrl: string, content: string, file: TFile, isBlock = true, forceReupload = false
   ): Promise<{ noteContent: string; memoContent: string; attachmentNames: string[]; newlyUploaded: string[] }> {
     this.lastUploadError = "";
     const newlyUploaded: string[] = [];
     const refs = this.findLocalAttachments(content);
     const stats = { found: refs.length, resolved: 0, moved: 0, uploaded: 0, reused: 0, failed: 0 };
     // Per-image resolution result keyed by the LOCAL basename to match after re-read.
-    type Res = { newName: string; newPath: string; uid: string };
+    type Res = { newName: string; newPath: string; uid: string; origTarget?: string };
     const results: Res[] = [];
     let anyMoved = false;
 
     // ---- Phase 1: move + upload (concurrent per image) ----
-    const tasks = refs.map(async (ref) => {
+    // Results are stored at their original ref index so Phase 2 can rewrite each
+    // image occurrence in document order, one-to-one with its own uid.
+    const slots: (Res | undefined)[] = new Array(refs.length);
+    const tasks = refs.map(async (ref, idx) => {
       const tf = this.resolveAttachmentFile(ref.target, file);
       if (!(tf instanceof TFile)) { stats.failed++; return; }
       stats.resolved++;
@@ -1801,7 +1887,9 @@ export default class MemosSyncPlugin extends Plugin {
       if (wasOutside) { stats.moved++; anyMoved = true; }
 
       // Plan A: resolve uid from the persisted map (path, then name+size).
-      let uid: string | null = this.lookupAttachmentUid(cur);
+      // When forceReupload is set (a previous write failed with a stale uid that
+      // no longer exists on the server) we IGNORE the cached uid and re-upload.
+      let uid: string | null = forceReupload ? null : await this.lookupAttachmentUid(cur);
       if (!uid) {
         const up = await this.uploadAttachment(baseUrl, cur);
         if (up) { uid = up; newlyUploaded.push(up); }
@@ -1811,29 +1899,42 @@ export default class MemosSyncPlugin extends Plugin {
       } else {
         stats.reused++;
       }
-      results.push({ newName: moved.name, newPath: cur.path, uid });
+      slots[idx] = { newName: moved.name, newPath: cur.path, uid, origTarget: ref.target };
     });
     await Promise.all(tasks);
+    for (const s of slots) { if (s) results.push(s); }
 
     // ---- Phase 2: build note + memo content ----
     // If files moved, Obsidian already rewrote the current note on disk, so
-    // re-read the block to get correct paths before annotating.
+    // re-reading the block yields the corrected paths. This is ONLY valid when
+    // `content` is the ENTIRE sync block (pushSingleBlock). For an individual
+    // entry (the multi-entry push loop calls with isBlock=false) re-reading the
+    // whole block would splice every other entry into this one — the cause of
+    // duplicated / interleaved entries. As a belt-and-braces guard we also
+    // require the re-read block to actually contain one of the moved file
+    // names; otherwise we keep the passed-in content untouched.
     let base = content;
-    if (anyMoved && isBlock) {
+    if (anyMoved && isBlock && results.length > 0) {
       const full = await this.app.vault.read(file);
       const sIdx = full.indexOf(this.startTag);
       const eIdx = full.indexOf(this.endTag);
-      if (sIdx >= 0 && eIdx > sIdx) base = full.substring(sIdx + this.startTag.length, eIdx);
+      if (sIdx >= 0 && eIdx > sIdx) {
+        const whole = full.substring(sIdx + this.startTag.length, eIdx);
+        if (results.some((r) => whole.indexOf(r.newName) >= 0)) base = whole;
+      }
     }
     let noteContent = base;
     let memoContent = base;
     const attachmentNames: string[] = [];
+    // `results` is in document order (one per source ref). Each call rewrites the
+    // first still-unrewritten occurrence of that exact target, so repeated
+    // identical references are consumed one at a time and never collapse.
     for (const res of results) {
       attachmentNames.push(res.uid);
       const uidTail = res.uid.indexOf("/") >= 0 ? res.uid.split("/").pop() as string : res.uid;
       const rel = this.relNoteLink(file.path, res.newPath).replace(/ /g, "%20");
-      noteContent = this.rebuildImage(noteContent, res.newName, (alt) => `![${alt}](${rel})`);
-      memoContent = this.rebuildImage(memoContent, res.newName, (alt) => `![${alt}](/file/attachments/${uidTail})`);
+      noteContent = this.rebuildImage(noteContent, res.newName, (alt) => `![${alt}](${rel})`, res.origTarget);
+      memoContent = this.rebuildImage(memoContent, res.newName, (alt) => `![${alt}](/file/attachments/${uidTail})`, res.origTarget);
     }
     // ---- Link-only attachments: "📎 [[file]]" lines are shown in the note and
     // linked to the memo, but must NOT be sent inside the memo content. ----
@@ -1845,7 +1946,7 @@ export default class MemosSyncPlugin extends Plugin {
       for (const nm of names) {
         const tf = this.resolveAttachmentFile(nm, file);
         if (!(tf instanceof TFile)) continue;
-        let uid = this.lookupAttachmentUid(tf);
+        let uid = await this.lookupAttachmentUid(tf);
         if (!uid) {
           const up = await this.uploadAttachment(baseUrl, tf);
           if (up) { uid = up; newlyUploaded.push(up); await this.recordAttachmentUid(tf, up, false); }
@@ -2397,73 +2498,87 @@ export default class MemosSyncPlugin extends Plugin {
         // Prepare attachments per-image (move + upload + inline uid markers).
         // `noteContent` keeps local paths + %%memos-att:<uid>%%; `memoContent`
         // uses the remote /file/attachments/<uid> URLs to send to Memos.
-        const prepared = this.active.pushAttachments
-          ? await this.prepareAttachments(baseUrl, rawContent, file, true)
-          : { noteContent: rawContent, memoContent: rawContent, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
-        const noteContent = prepared.noteContent;
-        // Encode blank lines as `&nbsp;` for the Memos payload so the remote
-        // display keeps the blank lines the local note has. The comparison maps
-        // (below) store the same encoded form, so blank-line vs `&nbsp;` lines
-        // compare equal and a re-push does not spuriously UPDATE the memo.
-        const content = this.encodeBlankLinesForMemos(prepared.memoContent);
-        const attachmentNames = prepared.attachmentNames;
-        const newlyUploaded = prepared.newlyUploaded || [];
-        // Entry already linked to a remote memo (has an id) -> UPDATE in place.
-        if (entry.id) {
-          const remoteContent = remoteContentById.get(entry.id);
-          if (remoteContent !== undefined && remoteContent === content) {
-            skipped++;
-            written.push({ text: this.renderEntry(entryTimeStr, noteContent, entry.id), id: entry.id });
-            continue;
-          }
-          // Correct the memo's createTime too, so memos pushed earlier with the
-          // wrong time get fixed on this push.
-          const ok = await this.updateMemo(baseUrl, entry.id, content, attachmentNames, entrySecs);
-          if (ok) {
-            updated++;
-            changed = true;
-            remoteContentById.set(entry.id, content);
-            remoteContents.add(content);
-            written.push({ text: this.renderEntry(entryTimeStr, noteContent, entry.id), id: entry.id });
-          } else {
+        // A single entry may carry several images; `forceReupload` on a retry
+        // makes us ignore cached uids and upload fresh (see below).
+        const prepare = async (forceReupload: boolean) => {
+          const p = this.active.pushAttachments
+            ? await this.prepareAttachments(baseUrl, rawContent, file, false, forceReupload)
+            : { noteContent: rawContent, memoContent: rawContent, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
+          // Encode blank lines as `&nbsp;` for the Memos payload so the remote
+          // display keeps the blank lines the local note has. The comparison maps
+          // store the same encoded form, so blank-line vs `&nbsp;` lines compare
+          // equal and a re-push does not spuriously UPDATE the memo.
+          return {
+            noteContent: p.noteContent,
+            content: this.encodeBlankLinesForMemos(p.memoContent),
+            attachmentNames: p.attachmentNames,
+            newlyUploaded: p.newlyUploaded || [],
+          };
+        };
+        // Perform the actual write for this entry. Returns {id} on success,
+        // {id:null} on a hard failure, and sets this.lastWriteError on failure.
+        //   - entry has an id -> force UPDATE in place (an explicit %%memos-id%%
+        //     link must always re-push, even when the text is identical);
+        //     fall back to CREATE only if the memo vanished on the server.
+        //   - entry has no id -> reuse an identical remote memo if present,
+        //     otherwise CREATE.
+        const doWrite = async (
+          entryId: string | null, content: string, noteContent: string,
+          attachmentNames: string[], freshlyUploaded: string[],
+        ): Promise<{ id: string | null; kind: 'updated' | 'created' | 'skipped' }> => {
+          if (entryId) {
+            const ok = await this.updateMemo(baseUrl, entryId, content, attachmentNames, entrySecs);
+            if (ok) return { id: entryId, kind: 'updated' };
+            // A failed update due to a stale attachment uid is retried by the
+            // caller; a failed update for another reason also falls through to a
+            // CREATE so the content still lands on the server.
+            if (this.isAttachmentNotFoundError(this.lastWriteError)) return { id: null, kind: 'created' };
             const newId = await this.createMemo(baseUrl, content, entrySecs, attachmentNames);
             const realId = newId && newId !== "__no_id__" ? newId : null;
-            if (realId) {
-              created++;
-              changed = true;
-              remoteContents.add(content);
-              if (attachmentNames.length > 0) await this.setMemoAttachments(baseUrl, realId, attachmentNames);
-            } else {
-              // Roll back orphan attachments uploaded for this entry.
-              for (const u of newlyUploaded) await this.deleteAttachment(baseUrl, u);
-            }
-            written.push({ text: this.renderEntry(entryTimeStr, noteContent, realId), id: realId });
+            if (realId) return { id: realId, kind: 'created' };
+            if (newId === "__no_id__") return { id: null, kind: 'created' };
+            for (const u of freshlyUploaded) await this.deleteAttachment(baseUrl, u);
+            return { id: null, kind: 'created' };
           }
-          continue;
-        }
-        // No id yet: reuse an identical remote memo if present, else create.
-        if (remoteContents.has(content) && attachmentNames.length === 0) {
+          // No id yet: CREATE (the identical-remote dedup is handled by the
+          // caller before calling doWrite).
+          const newId = await this.createMemo(baseUrl, content, entrySecs, attachmentNames);
+          if (newId && newId !== "__no_id__") return { id: newId, kind: 'created' };
+          if (newId === "__no_id__") return { id: null, kind: 'created' };
+          for (const u of freshlyUploaded) await this.deleteAttachment(baseUrl, u);
+          return { id: null, kind: 'created' };
+        };
+
+        let prepared = await prepare(false);
+        // Fast dedup for a brand-new entry with no attachments and identical
+        // remote content: skip creating a duplicate memo.
+        if (!entry.id && prepared.attachmentNames.length === 0 && remoteContents.has(prepared.content)) {
           skipped++;
-          const existingId = remoteIdByContent.get(content) || null;
-          written.push({ text: this.renderEntry(entryTimeStr, noteContent, existingId), id: existingId });
+          const existingId = remoteIdByContent.get(prepared.content) || null;
+          written.push({ text: this.renderEntry(entryTimeStr, prepared.noteContent, existingId), id: existingId });
           continue;
         }
-        const newId = await this.createMemo(baseUrl, content, entrySecs, attachmentNames);
-        if (newId && newId !== "__no_id__") {
-          created++;
-          changed = true;
-          remoteContents.add(content);
-          remoteContentById.set(newId, content);
-          if (attachmentNames.length > 0) await this.setMemoAttachments(baseUrl, newId, attachmentNames);
-          written.push({ text: this.renderEntry(entryTimeStr, noteContent, newId), id: newId });
-        } else if (newId === "__no_id__") {
-          created++;
-          changed = true;
-          remoteContents.add(content);
-          written.push({ text: this.renderEntry(entryTimeStr, noteContent, null), id: null });
-        } else {
-          for (const u of newlyUploaded) await this.deleteAttachment(baseUrl, u);
+        let res = await doWrite(entry.id, prepared.content, prepared.noteContent, prepared.attachmentNames, prepared.newlyUploaded);
+        // If the write failed because a cached attachment uid no longer exists
+        // on the server (attachment-map is stale), drop those uids, re-upload
+        // ALL attachments fresh, and retry ONCE. This is what previously left
+        // entries with no %%memos-id%% and left images unbound on the server.
+        if (res.id === null && this.isAttachmentNotFoundError(this.lastWriteError) && this.active.pushAttachments && prepared.attachmentNames.length > 0) {
+          for (const u of prepared.attachmentNames) this.invalidateAttachmentUid(u);
+          prepared = await prepare(true);
+          res = await doWrite(entry.id, prepared.content, prepared.noteContent, prepared.attachmentNames, prepared.newlyUploaded);
+        }
+
+        if (res.kind === 'updated') { updated++; changed = true; remoteContentById.set(res.id as string, prepared.content); remoteContents.add(prepared.content); }
+        else if (res.kind === 'created') { created++; changed = true; if (res.id) { remoteContentById.set(res.id, prepared.content); } remoteContents.add(prepared.content); }
+        else if (res.kind === 'skipped') { skipped++; }
+
+        if (this.isAttachmentNotFoundError(this.lastWriteError) && res.id === null) {
+          // Still failing after the fresh re-upload retry: keep the entry's
+          // original text (and its id, if any) so we never silently drop ids.
           written.push({ text: entry.body, id: entry.id });
+        } else {
+          written.push({ text: this.renderEntry(entryTimeStr, prepared.noteContent, res.id), id: res.id });
         }
       }
 
@@ -2740,6 +2855,7 @@ export default class MemosSyncPlugin extends Plugin {
     }
     const withTime = createSeconds != null ? { ...basePayload, createTime: this.toRfc3339(createSeconds) } : basePayload;
     const payloads: Record<string, unknown>[] = withTime === basePayload ? [basePayload] : [withTime, basePayload];
+    this.lastWriteError = "";
     const path = this.activePrefix() + '/memos';
     for (const payload of payloads) {
       const body = JSON.stringify(payload);
@@ -2761,6 +2877,7 @@ export default class MemosSyncPlugin extends Plugin {
         return '__no_id__';
       }
       if (this.isMissingEndpoint(res.status)) { this.assertSurface(res.status); }
+      this.lastWriteError = (res.text || '') + (res.status ? (' [HTTP ' + res.status + ']') : '');
       break;
     }
     return null;
@@ -2778,13 +2895,25 @@ export default class MemosSyncPlugin extends Plugin {
     };
     const createTime = createSeconds != null ? this.toRfc3339(createSeconds) : null;
     const memoPath = this.activePrefix() + '/memos/' + id;
+    // A memo whose content references /file/attachments/<uid> must carry those
+    // attachments in the SAME write, otherwise the server rejects with
+    // 400 "managed image attachment <uid> must be bound to the memo". Crucially
+    // the updateMask MUST include `attachments` — merely sending the field while
+    // masking only `content` does NOT (re)bind a newly-uploaded uid. So when the
+    // entry has attachments the primary attempts use updateMask content,attachments.
+    this.lastWriteError = "";
+    const attField = attachmentNames.length > 0 ? attachmentNames.map((name) => ({ name })) : undefined;
     const attempts: { path: string; method: string; body: string }[] = [];
     if (createTime) {
-      attempts.push({ path: memoPath + '?updateMask=content,create_time', method: 'PATCH', body: JSON.stringify({ content, createTime }) });
+      attempts.push({
+        path: memoPath + (attField ? '?updateMask=content,create_time,attachments' : '?updateMask=content,create_time'),
+        method: 'PATCH',
+        body: JSON.stringify(attField ? { content, createTime, attachments: attField } : { content, createTime }),
+      });
     }
     attempts.push(
-      { path: memoPath + '?updateMask=content', method: 'PATCH', body: JSON.stringify({ content }) },
-      { path: memoPath, method: 'PATCH', body: JSON.stringify({ content }) }
+      { path: memoPath + (attField ? '?updateMask=content,attachments' : '?updateMask=content'), method: 'PATCH', body: JSON.stringify(attField ? { content, attachments: attField } : { content }) },
+      { path: memoPath, method: 'PATCH', body: JSON.stringify(attField ? { content, attachments: attField } : { content }) }
     );
     let ok = false;
     for (const a of attempts) {
@@ -2799,10 +2928,9 @@ export default class MemosSyncPlugin extends Plugin {
         if (json && typeof json === 'object' && (json.name || (json.memo && json.memo.name))) { ok = true; break; }
       } else if (this.isMissingEndpoint(res.status)) {
         this.assertSurface(res.status);
+      } else {
+        this.lastWriteError = (res.text || '') + (res.status ? (' [HTTP ' + res.status + ']') : '');
       }
-    }
-    if (ok && attachmentNames.length > 0) {
-      await this.setMemoAttachments(baseUrl, id, attachmentNames);
     }
     return ok;
   }

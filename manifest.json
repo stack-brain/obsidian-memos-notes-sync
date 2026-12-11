@@ -1,7 +1,7 @@
 {
   "id": "memos-notes-sync",
   "name": "Memos Notes Sync",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "minAppVersion": "1.8.7",
   "description": "Sync self-hosted Memos with multiple accounts: per-account server/folders, attachment round-trip, non-destructive marked-block updates, per-file or selection sync, and API auto-adaptation with URL fallback.",
   "author": "stack-brain",
