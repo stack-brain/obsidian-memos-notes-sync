@@ -1873,7 +1873,7 @@ export default class MemosSyncPlugin extends Plugin {
     // ---- Phase 1: move + upload (concurrent per image) ----
     // Results are stored at their original ref index so Phase 2 can rewrite each
     // image occurrence in document order, one-to-one with its own uid.
-    const slots: (Res | undefined)[] = new Array(refs.length);
+    const slots: (Res | undefined)[] = new Array<Res | undefined>(refs.length).fill(undefined);
     const tasks = refs.map(async (ref, idx) => {
       const tf = this.resolveAttachmentFile(ref.target, file);
       if (!(tf instanceof TFile)) { stats.failed++; return; }
