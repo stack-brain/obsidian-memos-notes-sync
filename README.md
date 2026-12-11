@@ -12,7 +12,7 @@ It supports both Memos API generations: the calendar-versioned **26.x** REST API
 
 - **Multiple accounts (sub-accounts)**: keep a personal Memos and a work Memos in one install — each with its own server URL, token and folders. Each account has a name (Chinese or English) to tell them apart; folder and name uniqueness are validated to prevent collisions.
 - **Per-note account routing**: when a note lives inside an account's target folder, sync/pull/push uses that account automatically (notices show the account name). If the note isn't in any account folder, the plugin asks which account to use (when more than one is enabled). Cross-account operations are blocked to avoid mistakes.
-- **Manual API version (modern / legacy)**: choose `/api/*` (Memos 26.x+) or `/api/v1/*` (older 0.x) per account. Requests go to exactly one surface, so a 404 from the wrong version is turned into a clear "API version mismatch" message instead of a silent retry. A built-in **Diagnose API connection** command reports which endpoints answer, and an optional **debug log** prints every request URL/status to the console.
+- **Manual API version (New / legacy)**: choose `/api/*` (Memos 26.x+) or `/api/v1/*` (older 0.x) per account. Requests go to exactly one surface, so a 404 from the wrong version is turned into a clear "API version mismatch" message instead of a silent retry. A built-in **Diagnose API connection** command reports which endpoints answer, and an optional **debug log** prints every request URL/status to the console.
 - **Primary / fallback URLs**: configure a public URL and a LAN/local fallback (e.g. `http://127.0.0.1:5230`); the plugin switches automatically when the primary is unreachable.
 - **Non-destructive sync blocks**: only the block delimited by customizable markers (default `<!-- MEMOS-SYNC-START -->` / `<!-- MEMOS-SYNC-END -->`) is updated — your own annotations elsewhere in the note are never overwritten.
 - **Bidirectional, per file**: pull the remote memos for a day into a note, or push a note back to Memos. Entries already carrying a `%%memos-id%%` are **updated in place** (no duplicates); new entries are created.
@@ -82,7 +82,7 @@ Open *Settings → Memos Notes Sync*. The page lists your **Memos accounts** (ad
 | **Primary server URL** | Your Memos instance URL, e.g. `https://memos.example.com`. |
 | **Fallback server URL** | Local/LAN URL used if the primary is unreachable, e.g. `http://127.0.0.1:5230`. |
 | **Access token** | A Personal Access Token from *Memos → Settings → My Account*. Stored as a secret on Obsidian 1.11.4+. |
-| **API version** | Which Memos REST API this server uses: **Modern (/api)** for Memos 26.x+, or **Legacy (/api/v1)** for older 0.x servers. Pick wrong and requests 404 — run **Diagnose API connection** if unsure. |
+| **API version** | Which Memos REST API this server uses: **New (/api)** for Memos 26.x+, or **Legacy (/api/v1)** for older 0.x servers. Pick wrong and requests 404 — run **Diagnose API connection** if unsure. |
 | **Target notes folder** | Where this account's daily Memos markdown files are saved. Must not overlap another account. |
 | **Date folder format** | Subfolder template only (`YYYY YY MM M DD D`); file name stays `YYYY-MM-DD.md`. Empty = flat. |
 | **Attachments folder** | Where this account's attachments are stored (its own folder; not shared). |

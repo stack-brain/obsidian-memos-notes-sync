@@ -4,6 +4,18 @@ import {
   getLanguage, MarkdownView, SettingDefinitionItem
 } from 'obsidian';
 
+import {
+  buildStartTag, buildEndTag, escapeRegex as coreEscapeRegex, formatDateTemplate,
+  toRfc3339 as coreToRfc3339, entryCreateSeconds as coreEntryCreateSeconds, entryTimeHHMM as coreEntryTimeHHMM,
+  decodeEntities as coreDecodeEntities, mapOutsideCode as coreMapOutsideCode,
+  decodeMemosHtml as coreDecodeMemosHtml, encodeBlankLinesForMemos as coreEncodeBlankLinesForMemos,
+  parseSyncEntries, stripEntryTimePrefix, idComment as coreIdComment, attComment as coreAttComment,
+  startsWithCodeFence as coreStartsWithCodeFence, renderEntry as coreRenderEntry,
+  buildMemoBlock as coreBuildMemoBlock, memoIdFromName, normalizeFolderKey, validateMarkerCode, apiPrefixFor, attachmentContentKey,
+  localAttachmentName, relNoteLink as coreRelNoteLink, findLocalAttachments as coreFindLocalAttachments,
+  rebuildImage as coreRebuildImage, imageAlt as coreImageAlt, guessMimeType as coreGuessMimeType,
+} from './core';
+
 // ---------------------------------------------------------------------------
 // i18n. Only Simplified Chinese gets translated UI; every other language
 // falls back to English.
@@ -188,6 +200,17 @@ interface I18n {
   apiFlavorDesc: string;
   apiFlavorModern: string;
   apiFlavorV1: string;
+  apiFlavorAuto: string;
+  noticeApiFlavorCorrected: (name: string, label: string) => string;
+  testConnName: string;
+  testConnDesc: string;
+  testConnButton: string;
+  testConnTesting: string;
+  testConnMissingUrl: string;
+  testConnMissingToken: string;
+  testConnOk: (url: string, label: string) => string;
+  testConnAuth: (status: number) => string;
+  testConnFailed: (detail: string) => string;
   errWrongApiVersion: string;
   accountSaveButton: string;
   accountCancelButton: string;
@@ -340,10 +363,21 @@ const EN: I18n = {
   accountEmptyHint: 'No account yet. Click "Add account" to create your first Memos account.',
   accountFieldName: 'Account name',
   apiFlavorName: 'API version',
-  apiFlavorDesc: 'Which Memos REST API this server uses. Choose Modern (/api) for Memos 26.x+, or Legacy (/api/v1) for older 0.x servers. Pick wrong and requests 404 — use "Diagnose API connection" if unsure.',
-  apiFlavorModern: 'Modern (/api, 26.x+)',
+  apiFlavorDesc: 'Which Memos REST API this server uses. Choose New (/api) for Memos 26.x+, or Legacy (/api/v1) for older 0.x servers. Pick wrong and requests 404 — use "Diagnose API connection" if unsure.',
+  apiFlavorModern: 'New (/api, 26.x+)',
   apiFlavorV1: 'Legacy (/api/v1, 0.x)',
-  errWrongApiVersion: 'API version mismatch — the endpoint was not found (404). Open the account settings and switch "API version" between Modern (/api) and Legacy (/api/v1).',
+  apiFlavorAuto: 'Auto-detect (recommended)',
+  noticeApiFlavorCorrected: (name, label) => `[${name}] API version auto-corrected to ${label} (the previous surface returned 404/410). Saved.`,
+  testConnName: 'Test connection',
+  testConnDesc: 'Probe the server with the values above (before saving) and fetch one memo. Under Auto-detect this also reports the detected API version.',
+  testConnButton: 'Test connection',
+  testConnTesting: 'Testing…',
+  testConnMissingUrl: 'Set the Primary server URL first.',
+  testConnMissingToken: 'Set the Access token first (needed even to test).',
+  testConnOk: (url, label) => `Connected to ${url} — API version: ${label}.`,
+  testConnAuth: (status) => `Authentication failed (HTTP ${status}). The Access token is invalid, expired, or lacks permission.`,
+  testConnFailed: (detail) => `Connection failed: ${detail}. Check the URL, network, and token.`,
+  errWrongApiVersion: 'API version mismatch — the endpoint was not found (404). Open the account settings and switch "API version" between New (/api) and Legacy (/api/v1).',
   accountFieldNameDesc: 'A display name to tell accounts apart (e.g. Personal / Work). Must be unique.',
   accountSaveButton: 'Save',
   accountCancelButton: 'Cancel',
@@ -494,10 +528,21 @@ const ZH: I18n = {
   accountEmptyHint: '还没有账号。点击「添加账号」创建第一个 Memos 账号。',
   accountFieldName: '账号名称',
   apiFlavorName: 'API 版本',
-  apiFlavorDesc: '该服务器使用哪套 Memos REST 接口。Memos 26.x+ 选「现代（/api）」，老 0.x 服务器选「旧版（/api/v1）」。选错会 404——不确定时用命令「诊断 API 连接」。',
-  apiFlavorModern: '现代（/api，26.x+）',
+  apiFlavorDesc: '该服务器使用哪套 Memos REST 接口。Memos 26.x+ 选「新版（/api）」，老 0.x 服务器选「旧版（/api/v1）」。选错会 404——不确定时用命令「诊断 API 连接」。',
+  apiFlavorModern: '新版（/api，26.x+）',
   apiFlavorV1: '旧版（/api/v1，0.x）',
-  errWrongApiVersion: 'API 版本不匹配——接口未找到（404）。请在账号设置里把「API 版本」在现代（/api）与旧版（/api/v1）之间切换。',
+  apiFlavorAuto: '自动检测（推荐）',
+  noticeApiFlavorCorrected: (name, label) => `【${name}】已自动纠正 API 版本为 ${label}（原接口返回 404/410），已保存。`,
+  testConnName: '测试连接',
+  testConnDesc: '用上面的配置（保存前即可）探测服务器并拉取一条 memo；自动检测模式下还会报告探测到的 API 版本。',
+  testConnButton: '测试连接',
+  testConnTesting: '测试中…',
+  testConnMissingUrl: '请先填写主服务器地址。',
+  testConnMissingToken: '请先填写访问令牌（测试也需要）。',
+  testConnOk: (url, label) => `连接成功：${url} —— API 版本：${label}。`,
+  testConnAuth: (status) => `认证失败（HTTP ${status}）。访问令牌无效、已过期或权限不足。`,
+  testConnFailed: (detail) => `连接失败：${detail}。请检查地址、网络和令牌。`,
+  errWrongApiVersion: 'API 版本不匹配——接口未找到（404）。请在账号设置里把「API 版本」在新版（/api）与旧版（/api/v1）之间切换。',
   accountFieldNameDesc: '用于区分账号的显示名（如：个人 / 工作），必须唯一。',
   accountSaveButton: '保存',
   accountCancelButton: '取消',
@@ -521,8 +566,14 @@ const ZH: I18n = {
 const LANG: Lang = detectLang();
 const T: I18n = LANG === 'zh' ? ZH : EN;
 
-/** Which REST API surface a Memos account speaks. See MemosAccount.apiFlavor. */
-type ApiFlavor = 'modern' | 'v1';
+/** A concrete REST API surface Memos answers on. */
+type ApiSurface = 'modern' | 'v1';
+
+/**
+ * The account's API-version setting. 'auto' probes the server once and caches
+ * the result (MemosAccount.apiFlavorResolved); 'modern'/'v1' pin a surface.
+ */
+type ApiFlavor = 'auto' | 'modern' | 'v1';
 
 /**
  * One Memos account (sub-account). Each holds a complete, independent config so
@@ -546,11 +597,16 @@ interface MemosAccount {
   dateFolderFormat: string;
   pushAttachments: boolean;
   /**
-   * Which REST API surface this account speaks (MANUAL choice, no auto-detect).
-   *  - 'modern' : /api/* (Memos 26.x+); /api/v1 is gone there.
-   *  - 'v1'     : /api/v1/* (legacy 0.0.x/0.2x servers).
+   * Which REST API version this account speaks. 'auto' detects the surface by
+   * probing the server (GET /api/instance/profile) and remembers the answer in
+   * apiFlavorResolved; a 404/410 auto-corrects to the other surface.
    */
   apiFlavor: ApiFlavor;
+  /**
+   * Cached concrete surface for 'auto' mode (and the last auto-corrected one).
+   * Absent until the first probe resolves it. Ignored when apiFlavor is pinned.
+   */
+  apiFlavorResolved?: ApiSurface;
 }
 
 interface MemosSyncSettings {
@@ -582,7 +638,7 @@ const DEFAULT_ACCOUNT_FIELDS = {
   downloadAttachments: true,
   dateFolderFormat: '',
   pushAttachments: true,
-  apiFlavor: 'v1' as ApiFlavor
+  apiFlavor: 'auto' as ApiFlavor
 };
 
 function makeAccountId(): string {
@@ -639,43 +695,26 @@ interface MemosWriteResponse {
 // surrounding <!-- and --> are always added by the plugin.
 // ---------------------------------------------------------------------------
 
-function buildStartTag(inner: string): string {
-  return `<!-- ${inner.trim()} -->`;
-}
-function buildEndTag(inner: string): string {
-  return `<!-- ${inner.trim()} -->`;
-}
+
 
 /**
  * Validate a user-supplied marker string (the inner part, without <!-- / -->).
  * Returns null when valid, otherwise a human-readable error message.
  */
 function validateMarker(raw: string, kind: 'start' | 'end', other: string): string | null {
-  const value = (raw || '').trim();
   const label = kind === 'start' ? T.markerStartLabel : T.markerEndLabel;
-  if (value.length === 0) return T.errEmpty(label);
-  if (value.length < 10) return T.errTooShort(label);
-  if (/[\r\n]/.test(value)) return T.errLineBreak(label);
-  // c/d: user must NOT include comment / angle-bracket syntax themselves.
-  if (/[<>]/.test(value)) {
-    return T.errAngle(label);
+  const code = validateMarkerCode(raw, other);
+  switch (code) {
+    case 'empty': return T.errEmpty(label);
+    case 'short': return T.errTooShort(label);
+    case 'linebreak': return T.errLineBreak(label);
+    case 'angle': return T.errAngle(label);
+    case 'commentEdge': return T.errCommentEdge(label);
+    case 'noSpecial': return T.errNoSpecial(label);
+    case 'noAlnum': return T.errNoAlnum(label);
+    case 'same': return T.errSame;
+    default: return null;
   }
-  if (value.startsWith('!--') || value.endsWith('--')) {
-    return T.errCommentEdge(label);
-  }
-  // b: must not be purely letters or purely digits — needs special characters.
-  const hasSpecial = /[^A-Za-z0-9]/.test(value);
-  if (!hasSpecial) {
-    return T.errNoSpecial(label);
-  }
-  if (!/[A-Za-z0-9]/.test(value)) {
-    return T.errNoAlnum(label);
-  }
-  // e: start and end must differ.
-  if (value === (other || '').trim()) {
-    return T.errSame;
-  }
-  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -684,18 +723,7 @@ function validateMarker(raw: string, kind: 'start' | 'end', other: string): stri
 // Supported tokens: YYYY, YY, MM, M, DD, D. Any other character is literal.
 // ---------------------------------------------------------------------------
 
-function formatDateTemplate(template: string, dt: Date): string {
-  const yyyy = String(dt.getFullYear());
-  const yy = yyyy.slice(-2);
-  const mm = String(dt.getMonth() + 1).padStart(2, '0');
-  const m = String(dt.getMonth() + 1);
-  const dd = String(dt.getDate()).padStart(2, '0');
-  const d = String(dt.getDate());
-  // Single left-to-right pass so already-substituted digits are never
-  // re-scanned. Longest tokens first: YYYY, then YY / MM / DD, then M / D.
-  const tokens: Record<string, string> = { YYYY: yyyy, YY: yy, MM: mm, DD: dd, M: m, D: d };
-  return template.replace(/YYYY|YY|MM|DD|M|D/g, (tok) => tokens[tok] ?? tok);
-}
+
 
 // ---------------------------------------------------------------------------
 // Folder suggester (used by the legacy display() settings path, < 1.13.0).
@@ -1051,8 +1079,11 @@ export default class MemosSyncPlugin extends Plugin {
     const merged: MemosAccount = { ...base, ...a, id: a.id || base.id };
     delete (merged as unknown as Record<string, unknown>).startMarker;
     delete (merged as unknown as Record<string, unknown>).endMarker;
-    // Older accounts may have no apiFlavor or a legacy 'auto'; default to 'v1'.
-    if (merged.apiFlavor !== 'modern' && merged.apiFlavor !== 'v1') merged.apiFlavor = 'v1';
+    // Accept 'auto' | 'modern' | 'v1'. Legacy data with no value becomes 'auto'
+    // (safer: it probes instead of guessing a wrong surface).
+    if (merged.apiFlavor !== 'auto' && merged.apiFlavor !== 'modern' && merged.apiFlavor !== 'v1') merged.apiFlavor = 'auto';
+    // Sanitise the cached resolved surface (drop anything unexpected).
+    if (merged.apiFlavorResolved !== 'modern' && merged.apiFlavorResolved !== 'v1') delete merged.apiFlavorResolved;
     return merged;
   }
 
@@ -1266,7 +1297,7 @@ export default class MemosSyncPlugin extends Plugin {
    *  still recognised, WITHOUT trusting file size (unreliable across systems). */
   private async contentKey(f: TFile): Promise<string> {
     const hash = await this.hashFile(f);
-    return hash ? `${f.name}:${hash}` : '';
+    return attachmentContentKey(f.name, hash);
   }
 
   /** Look up an existing Memos attachment name for a local file (by path, then name+content-hash). */
@@ -1360,62 +1391,140 @@ export default class MemosSyncPlugin extends Plugin {
    */
   private entryCreateSeconds(file: TFile, entryBody: string): number {
     const fallback = Math.floor(((file.stat && file.stat.ctime) ? file.stat.ctime : Date.now()) / 1000);
-    // Note date: prefer the file name YYYY-MM-DD, else ctime's date.
-    let y: number | null = null, mo: number | null = null, d: number | null = null;
-    const fileDate = (file.basename || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (fileDate) {
-      y = parseInt(fileDate[1], 10); mo = parseInt(fileDate[2], 10) - 1; d = parseInt(fileDate[3], 10);
-    }
-    // Entry time: - **HH:MM** at the start of the body.
-    const t = entryBody.match(/^\s*-?\s*\*\*(\d{2}):(\d{2})\*\*/);
-    if (y === null) {
-      const base = new Date(fallback * 1000);
-      y = base.getFullYear(); mo = base.getMonth(); d = base.getDate();
-    }
-    if (!t) return fallback;
-    const hh = parseInt(t[1], 10), mm = parseInt(t[2], 10);
-    return Math.floor(new Date(y, mo as number, d as number, hh, mm, 0).getTime() / 1000);
+    return coreEntryCreateSeconds(file.basename || '', entryBody, fallback);
   }
 
   /** Render epoch seconds as an RFC 3339 UTC string (Memos proto-JSON Timestamp). */
   private toRfc3339(seconds: number): string {
-    return new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    return coreToRfc3339(seconds);
   }
 
   /** The display "HH:MM" for an entry, taken from its own body when present. */
   private entryTimeHHMM(entryBody: string, fallbackSeconds: number): string {
-    const t = entryBody.match(/^\s*-?\s*\*\*(\d{2}):(\d{2})\*\*/);
-    if (t) return `${t[1]}:${t[2]}`;
-    const d = new Date(fallbackSeconds * 1000);
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return coreEntryTimeHHMM(entryBody, fallbackSeconds);
   }
 
   // -----------------------------------------------------------------------
-  // API flavor: MANUAL choice, talk exactly ONE surface. No auto-detection:
-  // the operator selects Modern (/api, Memos 26.x+) or Legacy (/api/v1, 0.x).
-  // A wrong choice surfaces a clear error instead of silently probing/switching.
+  // API version: 'auto' probes the server (GET /api/instance/profile) and caches
+  // the concrete surface ('modern' -> /api, 'v1' -> /api/v1); pinned modes skip
+  // the probe. Every call goes to the single resolved surface. A 404/410 on a
+  // request means the surface was wrong, so we auto-correct to the other one,
+  // remember it, and retry once (see withSurfaceRetry / noteSurfaceStatus).
   // -----------------------------------------------------------------------
 
-  /** Endpoint prefix for a flavor. */
-  private apiPrefix(flavor: 'modern' | 'v1'): string {
-    return flavor === 'modern' ? '/api' : '/api/v1';
+  /** Endpoint prefix for a concrete surface. */
+  private apiPrefix(flavor: ApiSurface): string {
+    return apiPrefixFor(flavor);
   }
 
-  /** The API prefix for the active account's manually-chosen flavor. */
+  /**
+   * The concrete surface the active account should use right now.
+   *  - pinned modern/v1 -> that surface.
+   *  - auto -> the cached apiFlavorResolved if present, else probe (and cache).
+   * Auto probing may hit the network; callers that must stay pure use
+   * activePrefix(PURIFIED) — here we prefer the cache and fall back to 'modern'
+   * for a synchronous guess (an initial wrong guess self-corrects on 404/410).
+   */
+  private currentSurface(): ApiSurface {
+    const f = this.active.apiFlavor;
+    if (f === 'modern' || f === 'v1') return f;
+    return this.active.apiFlavorResolved === 'v1' ? 'v1' : 'modern';
+  }
+
+  /** The API prefix for the active account (synchronous best guess for 'auto'). */
   private activePrefix(): string {
-    return this.apiPrefix(this.active.apiFlavor === 'modern' ? 'modern' : 'v1');
+    return this.apiPrefix(this.currentSurface());
   }
 
-  /** True when a status means the endpoint is absent (wrong API version chosen). */
+  /** True when a status means the endpoint is absent (wrong API version). */
   private isMissingEndpoint(status: number): boolean {
     return status === 410 || status === 404;
   }
 
-  /** Throw a clear, actionable error when the chosen API version does not match the server. */
+  /** Throw a clear, actionable error when the chosen API version does not match. */
   private assertSurface(status: number): void {
     if (this.isMissingEndpoint(status)) {
       throw new Error(T.errWrongApiVersion + ' (HTTP ' + status + ')');
     }
+  }
+
+  /**
+   * Probe the server's API surface via GET /api/instance/profile.
+   * Memos 26.x answers 200 there; older 0.x (v0.31) lacks it (404/410) and uses
+   * /api/v1. Returns the detected surface, or null when the server is
+   * unreachable / behind an SPA fallback (ambiguous), so the caller keeps trying.
+   */
+  private async probeSurface(baseUrls: string[]): Promise<ApiSurface | null> {
+    const headers = { Authorization: 'Bearer ' + this.getAccessToken() };
+    for (const base of baseUrls) {
+      try {
+        const r = await this.apiRequest({ url: base + '/api/instance/profile', method: 'GET', headers });
+        if (r.status >= 200 && r.status < 300) return 'modern';
+        if (this.isMissingEndpoint(r.status)) return 'v1';
+      } catch { /* network error on this base — try the next */ }
+    }
+    return null;
+  }
+
+  /**
+   * Resolve (and cache) the concrete surface for the active account. For pinned
+   * modes this is the pinned surface. For 'auto' it probes once and persists the
+   * answer into apiFlavorResolved so later calls skip the probe. Returns the
+   * surface to use right now (falls back to the previous cache / 'modern').
+   */
+  private async resolveSurface(baseUrls: string[]): Promise<ApiSurface> {
+    const f = this.active.apiFlavor;
+    if (f === 'modern' || f === 'v1') return f;
+    const probed = await this.probeSurface(baseUrls);
+    if (probed && probed !== this.active.apiFlavorResolved) {
+      await this.rememberSurface(probed, false);
+    }
+    return probed || this.currentSurface();
+  }
+
+  /**
+   * Persist a corrected/resolved surface onto the active account and save.
+   * `corrected` = true when this came from an unexpected 404/410 self-heal, so
+   * we can notify the user that the auto-correction happened.
+   */
+  private async rememberSurface(surface: ApiSurface, corrected: boolean): Promise<void> {
+    const wasPinned = this.active.apiFlavor === 'modern' || this.active.apiFlavor === 'v1';
+    if (this.active.apiFlavorResolved === surface && !(wasPinned && this.active.apiFlavor !== surface)) return;
+    this.active.apiFlavorResolved = surface;
+    // If the operator pinned a surface the server rejects, honour the
+    // correction by switching the pinned choice too (otherwise every request
+    // would hit the wrong surface again).
+    if (wasPinned && this.active.apiFlavor !== surface) this.active.apiFlavor = surface;
+    try { await this.saveSettings(); } catch { /* persistence is best-effort */ }
+    if (corrected) {
+      const label = surface === 'modern' ? 'New (/api)' : 'Legacy (/api/v1)';
+      new Notice(T.noticeApiFlavorCorrected(this.active.name, label), 8000);
+    }
+  }
+
+  /**
+   * Run an HTTP request on the active account's surface, self-healing a wrong
+   * surface: if the response is 404/410 AND the account is on 'auto' (or was
+   * pinned but the server clearly disagrees), flip to the other surface,
+   * remember it, and retry once. Returns the (possibly retried) response.
+   */
+  private async requestWithSurface(
+    baseUrl: string,
+    path: string,
+    opts: { method?: string; headers?: Record<string, string>; body?: string }
+  ): Promise<Awaited<ReturnType<typeof requestUrl>>> {
+    const firstSurface = this.currentSurface();
+    const first = await this.apiRequest({ ...opts, url: baseUrl + path });
+    if (!this.isMissingEndpoint(first.status)) return first;
+    const other: ApiSurface = firstSurface === 'modern' ? 'v1' : 'modern';
+    const otherPath = path.replace(/^(\/api\/v1|\/api)(?=\/|$)/, this.apiPrefix(other));
+    if (otherPath === path) return first; // no prefix to swap
+    const retried = await this.apiRequest({ ...opts, url: baseUrl + otherPath });
+    if (retried.status >= 200 && retried.status < 300) {
+      await this.rememberSurface(other, true);
+      return retried;
+    }
+    return retried;
   }
 
   /**
@@ -1442,6 +1551,55 @@ export default class MemosSyncPlugin extends Plugin {
     return res;
   }
 
+  private activeBaseUrls(): string[] {
+    return [this.active.primaryUrl, this.active.fallbackUrl]
+      .map((u) => (u || '').trim().replace(/\/+$/, ''))
+      .filter((u) => u.length > 0);
+  }
+
+  /**
+   * Test the active account's connection: resolve the surface (probe when auto),
+   * then GET /memos?pageSize=1 on the resolved base URL. Returns a success flag
+   * and a human-readable message naming the detected API version and base URL.
+   */
+  async testConnection(acc: MemosAccount = this.active): Promise<{ success: boolean; message: string }> {
+    const prev = this.active;
+    this.active = acc;
+    try {
+      const urls = this.activeBaseUrls();
+      if (urls.length === 0) return { success: false, message: T.testConnMissingUrl };
+      if (!this.getAccessToken()) return { success: false, message: T.testConnMissingToken };
+
+      let surface: ApiSurface | null = null;
+      if (acc.apiFlavor === 'auto') {
+        surface = await this.probeSurface(urls);
+        if (surface && surface !== acc.apiFlavorResolved) await this.rememberSurface(surface, false);
+      }
+      const useSurface = surface || (acc.apiFlavor === 'modern' || acc.apiFlavor === 'v1' ? acc.apiFlavor : this.currentSurface());
+      const prefix = this.apiPrefix(useSurface);
+      const headers = { Authorization: 'Bearer ' + this.getAccessToken() };
+
+      let lastErr = '';
+      for (const base of urls) {
+        try {
+          const r = await requestUrl({ url: base + prefix + '/memos?pageSize=1', method: 'GET', headers });
+          if (r.status >= 200 && r.status < 300) {
+            const label = useSurface === 'modern' ? T.apiFlavorModern : T.apiFlavorV1;
+            return { success: true, message: T.testConnOk(base, label) };
+          }
+          if (r.status === 401 || r.status === 403) return { success: false, message: T.testConnAuth(r.status) };
+          lastErr = 'HTTP ' + r.status;
+        } catch (e) {
+          const st = (e as { status?: number }).status;
+          lastErr = st != null ? ('HTTP ' + st) : (e instanceof Error ? e.message : String(e));
+        }
+      }
+      return { success: false, message: T.testConnFailed(lastErr || 'unreachable') };
+    } finally {
+      this.active = prev;
+    }
+  }
+
   /**
    * Diagnostic: probe both API surfaces for the active account and report the
    * real status/URL of each, so the right version can be chosen manually.
@@ -1466,14 +1624,12 @@ export default class MemosSyncPlugin extends Plugin {
       }
     }
     const summary = out.join('\n');
-    console.debug('[MemosSync] diagnostics "' + acc.name + '" flavor=' + acc.apiFlavor + '\n' + summary);
-    new Notice('【' + acc.name + '】诊断（当前 API 版本=' + acc.apiFlavor + '）：\n' + summary, 20000);
+    const flavorLabel = acc.apiFlavor + (acc.apiFlavor === 'auto' ? ' (resolved=' + (acc.apiFlavorResolved || '?') + ')' : '');
+    console.debug('[MemosSync] diagnostics "' + acc.name + '" flavor=' + flavorLabel + '\n' + summary);
+    new Notice('【' + acc.name + '】诊断（当前 API 版本=' + flavorLabel + '）：\n' + summary, 20000);
   }
-
   async fetchMemosFromServer(): Promise<{ memos: MemoItem[]; baseUrl: string }> {
-    const urls = [this.active.primaryUrl, this.active.fallbackUrl]
-      .map((u) => u.trim().replace(/\/+$/, ''))
-      .filter((u) => u.length > 0);
+    const urls = this.activeBaseUrls();
     if (urls.length === 0 || !this.getAccessToken()) {
       throw new Error('Please configure your Memos server URL and Access Token in settings.');
     }
@@ -1481,10 +1637,12 @@ export default class MemosSyncPlugin extends Plugin {
       Authorization: 'Bearer ' + this.getAccessToken(),
       'Content-Type': 'application/json'
     };
-    const apiPath = this.activePrefix() + '/memos';
+    // Resolve the surface up-front under 'auto' (probe once, cached).
+    await this.resolveSurface(urls);
     let lastError: unknown = null;
     for (const baseUrl of urls) {
       try {
+        const apiPath = this.activePrefix() + '/memos';
         const memos = await this.fetchAllMemos(baseUrl, apiPath, headers);
         if (memos !== null) return { memos, baseUrl };
       } catch (err) {
@@ -1496,17 +1654,18 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   /**
-   * Fetch every memo by following nextPageToken. Throws a clear error if the
-   * endpoint is missing (wrong API version selected). Returns null when the
-   * endpoint is not a JSON memos API (e.g. an HTML page).
+   * Fetch every memo by following nextPageToken on the active surface, with
+   * auto-correction when the surface is wrong. Throws a clear error if the
+   * endpoint is missing on both surfaces. Returns null when the endpoint is not
+   * a JSON memos API (e.g. an HTML page).
    */
   private async fetchAllMemos(baseUrl: string, apiPath: string, headers: Record<string, string>): Promise<MemoItem[] | null> {
     const all: MemoItem[] = [];
     let pageToken = '';
     for (let guard = 0; guard < 50; guard++) {
       const sep = apiPath.includes('?') ? '&' : '?';
-      const url = baseUrl + apiPath + sep + 'pageSize=200' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
-      const response = await this.apiRequest({ url, method: 'GET', headers });
+      const path = apiPath + sep + 'pageSize=200' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+      const response = await this.requestWithSurface(baseUrl, path, { method: 'GET', headers });
       if (response.status === 401 || response.status === 403) {
         throw new MemosAuthError(response.status);
       }
@@ -1577,9 +1736,7 @@ export default class MemosSyncPlugin extends Plugin {
       // downloaded once and REUSED for the second uid — collapsing two distinct
       // images into one. Disambiguate with a short uid suffix so distinct uids
       // always map to distinct local files.
-      const uidTag = uid.slice(0, 8) || "att";
-      const dot = filename.lastIndexOf(".");
-      const safeName = dot > 0 ? `${filename.slice(0, dot)}-${uidTag}${filename.slice(dot)}` : `${filename}-${uidTag}`;
+      const safeName = localAttachmentName(filename, uid);
       const targetPath = normalizePath(`${this.active.attachmentsFolder}/${safeName}`);
       if (!this.app.vault.getAbstractFileByPath(targetPath)) {
         await this.ensureFolder(this.active.attachmentsFolder);
@@ -1631,19 +1788,7 @@ export default class MemosSyncPlugin extends Plugin {
 
   /** Collect local (non-remote) attachment references from a piece of markdown. */
   private findLocalAttachments(markdown: string): { raw: string; target: string; kind: 'wiki' | 'md' }[] {
-    const refs: { raw: string; target: string; kind: 'wiki' | 'md' }[] = [];
-    // ![[target]] or ![[target|alias]] or ![[target#heading]]  (embeds only, start with !)
-    const wikiRe = /!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]/g;
-    let m: RegExpExecArray | null;
-    while ((m = wikiRe.exec(markdown)) !== null) {
-      refs.push({ raw: m[0], target: m[1].trim(), kind: 'wiki' });
-    }
-    // ![alt](path) or ![alt](<path>) — only images/embeds
-    const mdRe = /!\[[^\]]*\]\((<)?([^)>]+)(>)?\)/g;
-    while ((m = mdRe.exec(markdown)) !== null) {
-      refs.push({ raw: m[0], target: m[2].trim(), kind: 'md' });
-    }
-    return refs.filter((r) => r.target && !/^(?:https?:|data:|mailto:|obsidian:)/i.test(r.target));
+    return coreFindLocalAttachments(markdown);
   }
 
   /**
@@ -1661,26 +1806,7 @@ export default class MemosSyncPlugin extends Plugin {
    * for callers that only know a basename.
    */
   private rebuildImage(content: string, basename: string, makeReplacement: (alt: string) => string, origTarget?: string): string {
-    const enc = basename.replace(/ /g, "%20");
-    const norm = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
-    const wantExact = origTarget != null ? norm(origTarget).trim() : null;
-    let replaced = false;
-    return content.replace(/!\[([^\]]*)\]\(([^)]*)\)[ \t]*(%%memos-att:[^%]*%%)?/g, (full: string, alt: string, path: string, _marker: string) => {
-      if (wantExact != null) {
-        // Replace the FIRST not-yet-replaced occurrence of this exact target.
-        // Callers iterate results in document order (one res per source ref), so
-        // repeated identical refs are consumed one at a time, in order.
-        if (!replaced && norm(path).trim() === wantExact) {
-          replaced = true;
-          return makeReplacement((alt || "").trim());
-        }
-        return full;
-      }
-      if (path.indexOf(basename) >= 0 || path.indexOf(enc) >= 0) {
-        return makeReplacement((alt || "").trim());
-      }
-      return full;
-    });
+    return coreRebuildImage(content, basename, makeReplacement, origTarget);
   }
 
   /**
@@ -1690,31 +1816,12 @@ export default class MemosSyncPlugin extends Plugin {
    *   -> ../../annex/a.png
    */
   private relNoteLink(notePath: string, attPath: string): string {
-    const slash = notePath.lastIndexOf("/");
-    const noteDir = slash >= 0 ? notePath.slice(0, slash) : "";
-    const from = noteDir.split("/").filter(Boolean);
-    const to = attPath.split("/").filter(Boolean);
-    let i = 0;
-    while (i < from.length && i < to.length && from[i] === to[i]) i++;
-    const ups = from.length - i;
-    const rest = to.slice(i).join("/");
-    const prefix = ups > 0 ? "../".repeat(ups) : "";
-    return prefix + rest;
+    return coreRelNoteLink(notePath, attPath);
   }
 
   /** Extract the alt text from a markdown image ref like ![alt](path); falls back to the basename. */
   private imageAlt(raw: string): string {
-    const m = raw.match(/^!\[([^\]]*)\]/);
-    const alt = m ? m[1].trim() : "";
-    if (alt) return alt;
-    const t = raw.match(/\]\((<)?([^)>]+)(>)?\)/);
-    if (t) {
-      let pp = t[2].trim();
-      try { pp = decodeURIComponent(pp); } catch { /* ignore */ }
-      const base = pp.split("/").pop() || pp;
-      return base.replace(/\.[^.]+$/, "");
-    }
-    return "image";
+    return coreImageAlt(raw);
   }
 
   /** Resolve a markdown attachment target to a TFile. Handles URL-encoded paths,
@@ -1799,7 +1906,7 @@ export default class MemosSyncPlugin extends Plugin {
     let last = '';
     let res;
     try {
-      res = await this.apiRequest({ url: baseUrl + path, method: 'POST', headers, body: payload });
+      res = await this.requestWithSurface(baseUrl, path, { method: 'POST', headers, body: payload });
     } catch (e) {
       this.lastUploadError = path + ' threw: ' + String(e);
       return null;
@@ -1824,7 +1931,7 @@ export default class MemosSyncPlugin extends Plugin {
     const uid = attName.indexOf('/') >= 0 ? attName.split('/').pop() as string : attName;
     const path = this.activePrefix() + '/attachments/' + uid;
     try {
-      await this.apiRequest({ url: baseUrl + path, method: 'DELETE', headers: { Authorization: 'Bearer ' + this.getAccessToken() } });
+      await this.requestWithSurface(baseUrl, path, { method: 'DELETE', headers: { Authorization: 'Bearer ' + this.getAccessToken() } });
     } catch { /* best-effort */ }
   }
 
@@ -1840,13 +1947,7 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   private guessMimeType(ext: string): string {
-    const map: Record<string, string> = {
-      png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
-      webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif',
-      pdf: 'application/pdf', zip: 'application/zip', txt: 'text/plain', md: 'text/markdown',
-      mp3: 'audio/mpeg', mp4: 'video/mp4', wav: 'audio/wav', json: 'application/json'
-    };
-    return map[(ext || '').toLowerCase()] || 'application/octet-stream';
+    return coreGuessMimeType(ext);
   }
   /**
    * Prepare a memo entry for push. Two phases:
@@ -1971,11 +2072,8 @@ export default class MemosSyncPlugin extends Plugin {
 
   /** Extract a stable memo id from a raw memo object. */
   private memoId(m: MemoItem): string {
-    const name = (m.name || '').trim();
-    if (name) {
-      const tail = name.includes('/') ? name.split('/').pop() as string : name;
-      if (tail) return tail;
-    }
+    const tail = memoIdFromName(m.name);
+    if (tail) return tail;
     // Fallback: hash of content + createTime.
     const raw = (m.content || '') + '|' + String(m.createTime || m.displayTime || '');
     let h = 0;
@@ -1984,17 +2082,17 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   private idComment(id: string): string {
-    return `%%memos-id:${id}%%`;
+    return coreIdComment(id);
   }
 
   /** Hidden comment recording the attachment names linked to this entry. */
   private attComment(names: string[]): string {
-    return `%%memos-att:${names.join(",")}%%`;
+    return coreAttComment(names);
   }
 
   /** True when the text begins with a Markdown code fence (3+ backticks or tildes). */
   private startsWithCodeFence(text: string): boolean {
-    return /^(?:`{3,}|~{3,})/.test(text.trimStart());
+    return coreStartsWithCodeFence(text);
   }
 
   /**
@@ -2003,14 +2101,7 @@ export default class MemosSyncPlugin extends Plugin {
    * otherwise the fence would not render as a code block.
    */
   private renderEntry(timeStr: string, content: string, id: string | null, att?: string[]): string {
-    const isFence = this.startsWithCodeFence(content);
-    const body = isFence
-      ? `- **${timeStr}**\n${content}`
-      : `- **${timeStr}** ${content}`;
-    const lines = [body];
-    if (id) lines.push(this.idComment(id));
-    if (att && att.length > 0) lines.push(this.attComment(att));
-    return lines.join("\n");
+    return coreRenderEntry(timeStr, content, id, att);
   }
 
   /**
@@ -2018,12 +2109,7 @@ export default class MemosSyncPlugin extends Plugin {
    * for one date. Each entry carries a hidden %%memos-id:...%% for reverse sync.
    */
   private buildMemoBlock(items: { content: string; timeStr: string; attLinks: string[]; id: string }[]): string {
-    const memoBlock = items.map((i) => {
-      let entry = this.renderEntry(i.timeStr, i.content, i.id);
-      if (i.attLinks.length > 0) entry += `\n  ${i.attLinks.join(' ')}`;
-      return entry;
-    }).join('\n');
-    return `${this.startTag}\n${memoBlock}\n${this.endTag}`;
+    return coreBuildMemoBlock(items, this.startTag, this.endTag);
   }
 
   /**
@@ -2054,7 +2140,7 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   private escapeRegex(s: string): string {
-    return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return coreEscapeRegex(s);
   }
 
   /**
@@ -2070,15 +2156,7 @@ export default class MemosSyncPlugin extends Plugin {
    * Only the surrounding prose is decoded.
    */
   private decodeMemosHtml(text: string): string {
-    if (!text) return text;
-    const decoded = this.mapOutsideCode(text, (s) => this.decodeEntities(s));
-    // Collapse whitespace-only prose lines (e.g. a lone "&nbsp;") to a
-    // truly empty line so the note shows a clean blank, never "&nbsp;" or " ".
-    // Code blocks were left verbatim by mapOutsideCode and are not affected.
-    return decoded
-      .split('\n')
-      .map((line) => (line.length > 0 && line.trim().length === 0 ? '' : line))
-      .join('\n');
+    return coreDecodeMemosHtml(text);
   }
 
   /**
@@ -2093,42 +2171,12 @@ export default class MemosSyncPlugin extends Plugin {
    * remote `&nbsp;` line and a local blank line are treated as equal.
    */
   private encodeBlankLinesForMemos(text: string): string {
-    if (!text) return text;
-    // Split around fenced/indented code blocks: only encode prose lines.
-    const lines = text.split('\n');
-    const out: string[] = [];
-    let fence: string | null = null;
-    for (const line of lines) {
-      const fm = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-      if (fence === null && fm) {
-        fence = fm[1][0];
-        out.push(line);
-      } else if (fence !== null) {
-        out.push(line);
-        if (new RegExp(`^\\s{0,3}${fence === '`' ? '`' : '~'}{3,}\\s*$`).test(line)) fence = null;
-      } else if (/^(?: {4}|\t)/.test(line)) {
-        // Indented code line: keep verbatim.
-        out.push(line);
-      } else if (line.trim().length === 0) {
-        // Blank / whitespace-only prose line -> keep it visible on Memos.
-        out.push('&nbsp;');
-      } else {
-        out.push(line);
-      }
-    }
-    return out.join('\n');
+    return coreEncodeBlankLinesForMemos(text);
   }
 
   /** Decode a single run of prose (no code context). `&amp;` last to avoid double-decoding. */
   private decodeEntities(s: string): string {
-    return s
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#0*39;|&apos;/gi, "'")
-      .replace(/&#0*32;/g, ' ')
-      .replace(/&amp;/gi, '&');
+    return coreDecodeEntities(s);
   }
 
   /**
@@ -2138,32 +2186,7 @@ export default class MemosSyncPlugin extends Plugin {
    * backtick-run scan for inline spans within the remaining prose.
    */
   private mapOutsideCode(text: string, fn: (s: string) => string): string {
-    const lines = text.split('\n');
-    const out: string[] = [];
-    let fence: string | null = null; // the opening fence marker currently open
-    for (const line of lines) {
-      const fm = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-      if (fence === null) {
-        if (fm) {
-          // Opening fence: emit verbatim, enter fence mode.
-          fence = fm[1][0];
-          out.push(line);
-        } else if (/^(?: {4}|\t)/.test(line)) {
-          // Indented code block line: verbatim.
-          out.push(line);
-        } else {
-          // Prose line: decode entities outside inline code spans.
-          out.push(this.mapOutsideInlineCode(line, fn));
-        }
-      } else {
-        // Inside a fence: emit verbatim; close when a matching fence appears.
-        out.push(line);
-        if (new RegExp(`^\\s{0,3}${fence === '`' ? '`' : '~'}{3,}\\s*$`).test(line)) {
-          fence = null;
-        }
-      }
-    }
-    return out.join('\n');
+    return coreMapOutsideCode(text, fn);
   }
 
   /** Decode prose while leaving inline code spans (backtick runs) untouched. */
@@ -2420,37 +2443,8 @@ export default class MemosSyncPlugin extends Plugin {
       //     memo (plus its indented continuation lines / attachment links).
       //  2) Free-form note content written by the user: the WHOLE block body is
       //     treated as a single memo to push.
-      const rawLines = block.split('\n');
       type Entry = { body: string; id: string | null; att: string[] };
-      const entryFormat: Entry[] = [];
-      let cur: Entry | null = null;
-      const finalize = () => {
-        if (cur) { cur.body = cur.body.replace(/\n+$/, ''); entryFormat.push(cur); }
-      };
-      for (const line of rawLines) {
-        const idMatch = line.match(/%%memos-id:([^%]+)%%/);
-        const attMatch = line.match(/%%memos-att:([^%]*)%%/);
-        // Strip id/att comments so they never leak into the content body.
-        const clean = line.replace(/%%memos-id:[^%]+%%/g, '').replace(/%%memos-att:[^%]*%%/g, '').trimEnd();
-        const isMarkerOnly = (!!idMatch || !!attMatch) && clean.trim().length === 0;
-        if (/^- \*\*\d{2}:\d{2}\*\*/.test(clean)) {
-          finalize();
-          cur = { body: clean, id: idMatch ? idMatch[1] : null, att: [] };
-        } else if (cur && !isMarkerOnly) {
-          cur.body += `\n${clean}`;
-        }
-        if (cur && idMatch && !cur.id) cur.id = idMatch[1];
-        if (cur && attMatch && attMatch[1]) cur.att = attMatch[1].split(',').map((x) => x.trim()).filter(Boolean);
-      }
-      finalize();
-
-      let entries: Entry[];
-      if (entryFormat.length > 0) {
-        entries = entryFormat;
-      } else {
-        const whole = block.replace(/%%memos-id:[^%]+%%/g, '').replace(/%%memos-att:[^%]*%%/g, '').trim();
-        entries = whole.length > 0 ? [{ body: whole, id: null, att: [] }] : [];
-      }
+      const entries: Entry[] = parseSyncEntries(block);
 
       if (entries.length === 0) {
         new Notice(T.noticeNoEntries);
@@ -2490,7 +2484,7 @@ export default class MemosSyncPlugin extends Plugin {
       const written: { text: string; id: string | null }[] = [];
 
       for (const entry of entries) {
-        const rawContent = entry.body.replace(/^- \*\*\d{2}:\d{2}\*\*\s*/, "").trim();
+        const rawContent = stripEntryTimePrefix(entry.body);
         if (!rawContent) continue;
         // Original instant + display time carried by THIS entry.
         const entrySecs = this.entryCreateSeconds(file, entry.body);
@@ -2818,21 +2812,19 @@ export default class MemosSyncPlugin extends Plugin {
   }
 
   private async resolveBaseUrl(): Promise<string> {
-    const urls = [this.active.primaryUrl, this.active.fallbackUrl]
-      .map((u) => u.trim().replace(/\/+$/, ''))
-      .filter((u) => u.length > 0);
+    const urls = this.activeBaseUrls();
     if (urls.length === 0) throw new Error('No server URL configured.');
+    // Probe/cache the surface under 'auto' so the probe path is correct.
+    await this.resolveSurface(urls);
     const headers = { Authorization: 'Bearer ' + this.getAccessToken() };
-    const probePath = this.activePrefix() + '/memos?pageSize=1';
     for (const baseUrl of urls) {
       try {
-        const res = await this.apiRequest({ url: baseUrl + probePath, method: 'GET', headers });
+        const probePath = this.activePrefix() + '/memos?pageSize=1';
+        const res = await this.requestWithSurface(baseUrl, probePath, { method: 'GET', headers });
         if (res.status >= 200 && res.status < 300) return baseUrl;
-        if (this.isMissingEndpoint(res.status)) {
-          throw new Error(T.errWrongApiVersion + ' (HTTP ' + res.status + ' @ ' + probePath + ')');
-        }
-      } catch (e) {
-        if (e instanceof Error && e.message.indexOf(T.errWrongApiVersion) >= 0) throw e;
+        if (this.isMissingEndpoint(res.status)) continue;
+      } catch {
+        // Unreachable base — try the next.
       }
     }
     return urls[0];
@@ -2861,7 +2853,7 @@ export default class MemosSyncPlugin extends Plugin {
       const body = JSON.stringify(payload);
       let res;
       try {
-        res = await this.apiRequest({ url: baseUrl + path, method: 'POST', headers, body });
+        res = await this.requestWithSurface(baseUrl, path, { method: 'POST', headers, body });
       } catch {
         break;
       }
@@ -2919,7 +2911,7 @@ export default class MemosSyncPlugin extends Plugin {
     for (const a of attempts) {
       let res;
       try {
-        res = await this.apiRequest({ url: baseUrl + a.path, method: a.method, headers, body: a.body });
+        res = await this.requestWithSurface(baseUrl, a.path, { method: a.method, headers, body: a.body });
       } catch {
         continue;
       }
@@ -2941,7 +2933,7 @@ export default class MemosSyncPlugin extends Plugin {
     const headers = { Authorization: 'Bearer ' + this.getAccessToken(), 'Content-Type': 'application/json' };
     const path = this.activePrefix() + '/memos/' + memoIdTail + '/attachments';
     try {
-      await this.apiRequest({ url: baseUrl + path, method: 'PATCH', headers, body });
+      await this.requestWithSurface(baseUrl, path, { method: 'PATCH', headers, body });
     } catch { /* best-effort */ }
   }
 
@@ -3179,6 +3171,23 @@ class MemosSyncSettingTab extends PluginSettingTab {
         actions.setCssStyles({ display: 'flex', gap: '8px', marginTop: '8px' });
         const editBtn = actions.createEl('button', { text: T.accountEditButton });
         editBtn.addEventListener('click', () => { this.openAccountPage(acc); });
+        const testBtn = actions.createEl('button', { text: T.testConnButton });
+        const listStatus = card.createDiv({ cls: 'setting-item-description' });
+        listStatus.setCssStyles({ marginTop: '6px', whiteSpace: 'normal', fontSize: '0.9em' });
+        testBtn.addEventListener('click', async () => {
+          testBtn.disabled = true;
+          listStatus.setText(T.testConnTesting);
+          listStatus.removeClass('mod-warning');
+          listStatus.removeClass('mod-success');
+          try {
+            const r = await this.plugin.testConnection(acc);
+            listStatus.setText(r.message);
+            listStatus.addClass(r.success ? 'mod-success' : 'mod-warning');
+            if (r.success && acc.apiFlavorResolved) void this.plugin.saveSettings();
+          } finally {
+            testBtn.disabled = false;
+          }
+        });
         const delBtn = actions.createEl('button', { text: T.accountDeleteButton, cls: 'mod-warning' });
         delBtn.addEventListener('click', () => { void this.confirmDeleteAccount(acc); });
       }
@@ -3242,13 +3251,45 @@ class MemosSyncSettingTab extends PluginSettingTab {
     new Setting(host)
       .setName(T.apiFlavorName).setDesc(T.apiFlavorDesc)
       .addDropdown((dd) => {
+        dd.addOption('auto', T.apiFlavorAuto);
         dd.addOption('modern', T.apiFlavorModern);
         dd.addOption('v1', T.apiFlavorV1);
-        dd.setValue(draft.apiFlavor === 'modern' ? 'modern' : 'v1');
+        dd.setValue(draft.apiFlavor === 'modern' || draft.apiFlavor === 'v1' ? draft.apiFlavor : 'auto');
         dd.onChange((v) => {
-          draft.apiFlavor = (v === 'modern' ? 'modern' : 'v1');
+          draft.apiFlavor = (v === 'modern' || v === 'v1') ? v : 'auto';
+          // Switching version invalidates any cached auto-detection result.
+          delete draft.apiFlavorResolved;
         });
       });
+
+    // Test connection: probes the server (detecting the API version for 'auto')
+    // and gets one memo, reporting the detected version + base URL. Uses the
+    // form's CURRENT (possibly unsaved) values, so a URL/token edit can be tested
+    // before saving.
+    const connSetting = new Setting(host).setName(T.testConnName).setDesc(T.testConnDesc);
+    const connStatus = connSetting.descEl.createDiv({ cls: 'memos-sync-conn-status' });
+    connStatus.setCssStyles({ marginTop: '6px', whiteSpace: 'normal', fontSize: '0.9em' });
+    let connBusy = false;
+    connSetting.addButton((btn) => btn.setButtonText(T.testConnButton).onClick(async () => {
+      if (connBusy) return;
+      connBusy = true;
+      btn.setButtonText(T.testConnTesting);
+      connStatus.setText('');
+      connStatus.removeClass('mod-warning');
+      connStatus.removeClass('mod-success');
+      try {
+        // Snapshot the draft so testing never mutates the saved settings, but
+        // DO let a successful 'auto' probe update the draft's cached surface.
+        const probeAcc: MemosAccount = { ...draft, id: draft.id };
+        const res = await this.plugin.testConnection(probeAcc);
+        connStatus.setText(res.message);
+        connStatus.addClass(res.success ? 'mod-success' : 'mod-warning');
+        if (res.success && probeAcc.apiFlavorResolved) draft.apiFlavorResolved = probeAcc.apiFlavorResolved;
+      } finally {
+        connBusy = false;
+        btn.setButtonText(T.testConnButton);
+      }
+    }));
 
     new Setting(host).setName(T.headStorage).setHeading();
     new Setting(host)
@@ -3473,9 +3514,7 @@ class MemosSyncSettingTab extends PluginSettingTab {
  *  - targetFolder non-empty and not equal to another account's targetFolder
  *  - attachmentsFolder not equal to another account's targetFolder or attachmentsFolder
  */
-function normalizeFolderKey(f: string): string {
-  return normalizePath((f || '').trim()).replace(/^\/+|\/+$/g, '').toLowerCase();
-}
+
 
 function validateAccountDraft(plugin: MemosSyncPlugin, draft: MemosAccount, _isNew: boolean): string {
   const name = (draft.name || '').trim();

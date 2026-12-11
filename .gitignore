@@ -32,3 +32,7 @@ data.json
 
 tmp/
 spec/
+
+# test build output
+.tmp_test/
+tests/
