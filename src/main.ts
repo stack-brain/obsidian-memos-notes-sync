@@ -1,19 +1,31 @@
 import {
   App, Plugin, PluginSettingTab, Setting, Notice, Modal,
   requestUrl, normalizePath, TFolder, TFile, AbstractInputSuggest,
-  getLanguage, MarkdownView, SettingDefinitionItem
+  getLanguage, MarkdownView, SettingDefinitionItem, ItemView, WorkspaceLeaf, setIcon
 } from 'obsidian';
 
 import {
-  buildStartTag, buildEndTag, escapeRegex as coreEscapeRegex, formatDateTemplate,
-  toRfc3339 as coreToRfc3339, entryCreateSeconds as coreEntryCreateSeconds, entryTimeHHMM as coreEntryTimeHHMM,
-  decodeEntities as coreDecodeEntities, mapOutsideCode as coreMapOutsideCode,
-  decodeMemosHtml as coreDecodeMemosHtml, encodeBlankLinesForMemos as coreEncodeBlankLinesForMemos,
-  parseSyncEntries, stripEntryTimePrefix, idComment as coreIdComment, attComment as coreAttComment,
-  startsWithCodeFence as coreStartsWithCodeFence, renderEntry as coreRenderEntry,
-  buildMemoBlock as coreBuildMemoBlock, memoIdFromName, normalizeFolderKey, validateMarkerCode, apiPrefixFor, attachmentContentKey,
+  buildStartTag, buildEndTag, escapeRegex as coreEscapeRegex,
+  formatDateTemplate, toRfc3339 as coreToRfc3339, entryCreateSeconds as coreEntryCreateSeconds,
+  entryTimeHHMM as coreEntryTimeHHMM, decodeMemosHtml as coreDecodeMemosHtml, encodeBlankLinesForMemos as coreEncodeBlankLinesForMemos,
+  parseSyncEntries, stripEntryTimePrefix, idComment as coreIdComment,
+  attComment as coreAttComment, startsWithCodeFence as coreStartsWithCodeFence, renderEntry as coreRenderEntry,
+  buildMemoBlock as coreBuildMemoBlock, memoIdFromName, normalizeFolderKey,
+  validateMarkerCode, apiPrefixFor, attachmentContentKey,
   localAttachmentName, relNoteLink as coreRelNoteLink, findLocalAttachments as coreFindLocalAttachments,
   rebuildImage as coreRebuildImage, imageAlt as coreImageAlt, guessMimeType as coreGuessMimeType,
+  contentLinksToBasename as coreContentLinksToBasename, renderEntryWithLinks as coreRenderEntryWithLinks, pickReusePath as corePickReusePath,
+  decideAttachmentUpdate, hashBody as coreHashBody, entryVisibleBody,
+  mergeBlockEntries, extractMemoTags, buildTagFilter,
+  selectMemosForPull, computeNextCursor, resolveSyncMode,
+  findMissingBaselineIds, extractMemoIds,
+  dayKey, shouldAutoSyncOnStartup, CancelToken,
+  type SyncMode, type MemoSelect, resolveAiTaskPrompt,
+  defaultAiTaskPrompt, looksLikeTagLine, appendTagsToBody,
+  normalizeTag, parseTagOutput, rebuildBlockWithTags, replaceSyncEntryBody,
+  mapWithConcurrency, AI_TAG_CONCURRENCY,
+  type AiTaskKind, nextAiRecordId, aiRunSummary,
+  type AiRunRecord,
 } from './core';
 
 // ---------------------------------------------------------------------------
@@ -64,6 +76,9 @@ function detectLang(): Lang {
 interface I18n {
   ribbonSync: string;
   cmdSyncNow: string;
+  cmdSyncIncremental: string;
+  cmdSyncForce: string;
+  cmdSyncCancel: string;
   cmdPullFile: string;
   cmdPushFile: string;
   cmdPushSelection: string;
@@ -127,21 +142,10 @@ interface I18n {
   modalCancel: string;
   modalConfirm: string;
   // notices
-  noticeSyncing: string;
-  noticeNoMemosRange: string;
-  noticeSyncComplete: (n: number) => string;
   noticeSyncFailed: (e: string) => string;
-  noticePulling: (name: string) => string;
-  noticePullNoMemos: (name: string) => string;
-  noticeNoServerMemos: string;
-  noticeMissingConfig: string;
-  noticeAuthFailed: (status: number) => string;
-  noticePulled: (n: number, name: string) => string;
-  noticePullFailed: (e: string) => string;
   noticeNoBlock: string;
   noticeNoEntries: string;
   noticeNothingNew: (skipped: number, remoteCount: number) => string;
-  noticePushed: (created: number, updated: number, name: string, skipped: number) => string;
   noticePushFailed: (e: string) => string;
   noticeNoSelection: string;
   confirmSelectionTitle: string;
@@ -149,10 +153,7 @@ interface I18n {
   confirmSelectionOk: string;
   confirmSelectionCancel: string;
   noticeSelectionCancelled: string;
-  noticeAttachmentDiag: (found: number, resolved: number, moved: number, uploaded: number, failed: number) => string;
   noticeEmptyNote: string;
-  noticePushedSelection: (name: string) => string;
-  noticeWrappedFile: (name: string) => string;
   noticeMarkersUpdated: (n: number, root: string) => string;
   noticeInvalidMarker: (e: string) => string;
   noticeMarkerCancelled: string;
@@ -168,6 +169,164 @@ interface I18n {
   pickForPush: string;
   noticeSyncingFor: (name: string) => string;
   noticeSyncCompleteFor: (name: string, n: number) => string;
+  noticeSyncCancelling: string;
+  noticeSyncCancelled: (name: string) => string;
+  noticeProgressFor: (name: string, done: number, total: number) => string;
+  noticeConflictsBackedUp: (name: string, n: number) => string;
+  headFilters: string;
+  includeTagsName: string;
+  includeTagsDesc: string;
+  excludeTagsName: string;
+  excludeTagsDesc: string;
+  skipArchivedName: string;
+  skipArchivedDesc: string;
+  startupDelayName: string;
+  startupDelayDesc: string;
+  skipIfSyncedName: string;
+  skipIfSyncedDesc: string;
+  aiSectionName: string;
+  aiEnabledName: string;
+  aiEnabledDesc: string;
+  aiProviderName: string;
+  aiProviderDesc: string;
+  aiProviderCustom: string;
+  aiBaseUrlName: string;
+  aiBaseUrlDesc: string;
+  aiKeyName: string;
+  aiKeyDesc: string;
+  aiModelName: string;
+  aiModelDesc: string;
+  aiPolishPromptName: string;
+  aiPolishPromptDesc: string;
+  aiTagsPromptName: string;
+  aiTagsPromptDesc: string;
+  aiResetPromptButton: string;
+  aiPromptDefaultNote: string;
+  maintenanceName: string;
+  openConflictsName: string;
+  openConflictsDesc: string;
+  openButton: string;
+  noConflictsFound: string;
+  cleanBackupsName: string;
+  cleanBackupsDesc: string;
+  cleanBackupsButton: string;
+  cleanBackupsDone: (n: number) => string;
+  clearIgnoredName: string;
+  clearIgnoredDesc: (n: number) => string;
+  clearIgnoredButton: string;
+  clearIgnoredDone: string;
+  conflictBackupTitle: (date: string) => string;
+  conflictBackupLocalLabel: string;
+  conflictBackupRemoteLabel: string;
+  diagNotice: (name: string, flavor: string, body: string) => string;
+  attachmentDiagNotice: (found: number, uploaded: number, reused: number, failed: number, detail: string) => string;
+  aiDisabledHint: string;
+  aiFetchModelsButton: string;
+  aiFetching: string;
+  aiFetchModelsFailed: (msg: string) => string;
+  aiModelPickTitle: (n: number) => string;
+  aiModelPickCancel: string;
+  aiEntryPickTitle: (n: number) => string;
+  aiEntryPickCancel: string;
+  aiTaskPickTitle: string;
+  aiTaskLabelPolish: string;
+  aiTaskLabelTags: string;
+  aiTaskLabelBoth: string;
+  aiNewNoteTitle: string;
+  aiNewNoteDesc: string;
+  aiNewNoteSkip: string;
+  aiNewNoteConfirm: string;
+  noticeAiBusy: string;
+  noticeAiDisabled: string;
+  aiTestFailedHTTP: (detail: string | number) => string;
+  cmdAiTidy: string;
+  cmdAiPanel: string;
+  // ---- AI tag generation (Memos AI panel multi-select + review modal) ----
+  aiTagSectionTitle: string;
+  aiTagSectionHint: string;
+  aiTagSectionNone: string;
+  aiTagSelectAll: string;
+  aiTagSelectNone: string;
+  aiTagGenerateBtn: (n: number) => string;
+  aiTagNeedSelect: string;
+  aiTagGenerating: (done: number, total: number) => string;
+  aiTagReviewTitle: string;
+  aiTagReviewDesc: string;
+  aiTagReviewAddPlaceholder: string;
+  aiTagReviewAddBtn: string;
+  aiTagReviewConfirmLocal: string;
+  aiTagReviewConfirmPush: string;
+  aiTagReviewCancel: string;
+  aiTagReviewNoTags: string;
+  aiTagReviewEntryMeta: (id: string, created: string) => string;
+  aiTagReviewEmpty: string;
+  aiTagReviewAllEmpty: string;
+  aiTagDoneLocal: (n: number) => string;
+  aiTagDonePush: (ok: number, fail: number) => string;
+  aiTagPushFailedList: (list: string) => string;
+  aiTagReviewStale: string;
+  aiTagReviewNoEntry: string;
+  aiTagChipRemove: string;
+  // ---- Memos AI panel: toolbar / polish / prompt admin ----
+  aiPanelRefreshBtn: string;
+  aiPanelClearRunsBtn: string;
+  aiPanelClearRunsDone: (n: number) => string;
+  aiPanelCleared: string;
+  aiPolishBtn: (n: number) => string;
+  aiPolishGenerating: (done: number, total: number) => string;
+  aiPolishReviewTitle: string;
+  aiPolishReviewDesc: string;
+  aiPolishReviewCheck: string;
+  aiPolishDoneLocal: (n: number) => string;
+  aiPolishDonePush: (ok: number, fail: number) => string;
+  aiPromptAdminTitle: string;
+  aiPromptAdminToggleShow: string;
+  aiPromptAdminToggleHide: string;
+  aiPromptKindTags: string;
+  aiPromptKindPolish: string;
+  aiPromptAdminDesc: string;
+  aiPromptAdminDefaultNote: string;
+  aiPromptAdminCustomNote: string;
+  aiPromptAdminSessionNote: string;
+  aiPromptAdminOverrideBtn: string;
+  aiPromptAdminResetBtn: string;
+  aiPromptAdminOverrideDone: string;
+  aiPromptAdminResetDone: string;
+  aiPromptAdminPlaceholder: string;
+  aiPanelName: string;
+  aiPanelDesc: string;
+  aiPanelEmpty: string;
+  aiPanelShowDetails: string;
+  aiPanelPromptLabel: string;
+  aiPanelUserLabel: string;
+  aiPanelResponseLabel: string;
+  aiPanelRunning: string;
+  aiPanelNoResponse: string;
+  aiPanelCancel: string;
+  aiPanelUndo: string;
+  aiPanelRetry: string;
+  aiPanelPush: string;
+  aiStatusRunning: string;
+  aiStatusDone: string;
+  aiStatusDoneWritten: string;
+  aiStatusCancelled: string;
+  aiStatusFailed: string;
+  aiStatusCancelling: string;
+  aiUndoDone: string;
+  aiUndoUnavailable: string;
+  aiRunFileMissing: string;
+  aiTagNotRecognised: string;
+  aiNoChange: string;
+  aiTidyDone: string;
+  aiTidyFailed: (msg: string) => string;
+  aiTestName: string;
+  aiTestDesc: string;
+  aiTestButton: string;
+  aiTesting: string;
+  aiTestOk: string;
+  aiInvalidConfig: string;
+  aiNoModels: string;
+  aiNoModel: string;
   noticeSyncFailedFor: (name: string, e: string) => string;
   noticeNoMemosRangeFor: (name: string) => string;
   noticeNoServerMemosFor: (name: string) => string;
@@ -181,7 +340,6 @@ interface I18n {
   noticePushedSelectionFor: (name: string, file: string) => string;
   noticeCrossAccountDenied: (target: string, owner: string) => string;
   noticeNoEnabledAccount: string;
-  noticeBusyLater: (name: string) => string;
   noticeAlreadyRunning: (name: string) => string;
   noticeAlreadyQueued: (name: string) => string;
   noticeQueued: (name: string, pending: number) => string;
@@ -228,12 +386,14 @@ interface I18n {
   errAccountFolderDup: (folder: string, owner: string) => string;
   errAccountAttachDup: (folder: string, owner: string) => string;
   errAccountFolderEmpty: string;
-  diagBtnActive: string;
 }
 
 const EN: I18n = {
   ribbonSync: 'Sync Memos',
   cmdSyncNow: 'Sync Memos now',
+  cmdSyncIncremental: 'Sync Memos now (incremental)',
+  cmdSyncForce: 'Sync Memos now (full rebuild)',
+  cmdSyncCancel: 'Cancel running Memos sync',
   cmdPullFile: 'Pull this file (Memos -> note)',
   cmdPushFile: 'Push this file to Memos (note -> Memos)',
   cmdPushSelection: 'Push selection to Memos',
@@ -295,21 +455,10 @@ const EN: I18n = {
   modalWarn: 'This bulk replacement runs once now. Continue?',
   modalCancel: 'Cancel',
   modalConfirm: 'Replace markers in all files',
-  noticeSyncing: 'Syncing Memos...',
-  noticeNoMemosRange: 'No Memos found within the selected time range.',
-  noticeSyncComplete: (n) => `Memos sync complete (${n} items).`,
   noticeSyncFailed: (e) => `Memos sync failed: ${e}`,
-  noticePulling: (name) => `Pulling ${name}...`,
-  noticePullNoMemos: (name) => `No Memos found for ${name} (with current folder format).`,
-  noticeNoServerMemos: 'The server returned 0 Memos: either the account has no Memos, or the access token is invalid.',
-  noticeMissingConfig: 'Please set your Memos server URL and Access token in the plugin settings first.',
-  noticeAuthFailed: (status) => `Authentication failed (HTTP ${status}). The Access token is invalid, expired, or lacks permission — please check "Access token" in the plugin settings.`,
-  noticePulled: (n, name) => `Pulled ${n} day(s) into ${name}.`,
-  noticePullFailed: (e) => `Pull failed: ${e}`,
   noticeNoBlock: 'No sync block found in this file.',
   noticeNoEntries: 'No entries to push.',
   noticeNothingNew: (skipped, remoteCount) => `Nothing new to push (${skipped} existing entries skipped; ${remoteCount} memos on server).`,
-  noticePushed: (created, updated, name, skipped) => `Pushed from ${name}: ${created} new, ${updated} updated${skipped ? `, ${skipped} skipped` : ''}.`,
   noticePushFailed: (e) => `Push failed: ${e}`,
   noticeNoSelection: 'Select some text first, or use "push this file" to sync the whole note.',
   confirmSelectionTitle: 'Push selection to a new Memo?',
@@ -317,10 +466,7 @@ const EN: I18n = {
   confirmSelectionOk: 'Push selection as new Memo',
   confirmSelectionCancel: 'Cancel',
   noticeSelectionCancelled: 'Selection push cancelled.',
-  noticeAttachmentDiag: (found, resolved, moved, uploaded, failed) => `Attachments: found ${found}, resolved ${resolved}, moved ${moved}, uploaded ${uploaded}, failed ${failed}.`,
   noticeEmptyNote: 'Nothing to push: the note body is empty after skipping metadata.',
-  noticePushedSelection: (name) => `Pushed the selected text from ${name}.`,
-  noticeWrappedFile: (name) => `Wrapped ${name} in sync markers and pushed it.`,
   noticeMarkersUpdated: (n, root) => `Markers updated in ${n} file(s) under "${root}".`,
   noticeInvalidMarker: (e) => `Invalid marker: ${e}`,
   noticeMarkerCancelled: 'Marker change cancelled.',
@@ -336,6 +482,162 @@ const EN: I18n = {
   pickForPush: 'push',
   noticeSyncingFor: (name) => `[${name}] Syncing Memos...`,
   noticeSyncCompleteFor: (name, n) => `[${name}] Memos sync complete (${n} items).`,
+  noticeSyncCancelling: 'Cancelling sync…',
+  noticeSyncCancelled: (name) => `[${name}] Sync cancelled.`,
+  noticeProgressFor: (name, done, total) => `[${name}] Syncing… ${done}/${total}`,
+  noticeConflictsBackedUp: (name, n) => `[${name}] ${n} locally-edited entr${n === 1 ? 'y' : 'ies'} kept; backed up to _conflicts.`,
+  headFilters: 'Filters',
+  includeTagsName: 'Include tags only',
+  includeTagsDesc: 'Comma list. If set, only memos carrying one of these tags are pulled (empty = all).',
+  excludeTagsName: 'Exclude tags',
+  excludeTagsDesc: 'Comma list. Memos carrying any of these tags are never pulled.',
+  skipArchivedName: 'Skip archived memos',
+  skipArchivedDesc: 'Do not pull memos whose server state is ARCHIVED.',
+  startupDelayName: 'Startup sync delay (seconds)',
+  startupDelayDesc: 'How long to wait after Obsidian opens before the automatic sync runs.',
+  skipIfSyncedName: 'Skip if already synced today',
+  skipIfSyncedDesc: 'On startup, skip accounts that already synced successfully today.',
+  aiSectionName: 'AI cleanup (optional)',
+  aiEnabledName: 'Enable AI cleanup',
+  aiEnabledDesc: 'Rewrite each pulled memo with an OpenAI-compatible model before saving it into the note.',
+  aiProviderName: 'Provider',
+  aiProviderDesc: 'Preset base URL per provider; choose Custom to enter your own.',
+  aiProviderCustom: 'Custom',
+  aiBaseUrlName: 'API base URL',
+  aiBaseUrlDesc: 'Chat-completions endpoint base (a /v1 is appended when missing).',
+  aiKeyName: 'API key',
+  aiKeyDesc: 'Sent as a Bearer token. Stored in the plugin settings (not uploaded anywhere else).',
+  aiModelName: 'Model',
+  aiModelDesc: 'Model id, e.g. gpt-4o-mini / deepseek-chat.',
+  aiPolishPromptName: 'Polish prompt (editable)',
+  aiPolishPromptDesc: 'System prompt for “polish”. Edit to customise — shown text is the built-in default.',
+  aiTagsPromptName: 'Tags prompt (editable)',
+  aiTagsPromptDesc: 'System prompt for “generate tags”. Edit to customise — shown text is the built-in default.',
+  aiResetPromptButton: 'Reset prompt to default',
+  aiPromptDefaultNote: 'This is the built-in default; editing will override it.',
+  maintenanceName: 'Maintenance',
+  openConflictsName: 'Open conflict backups',
+  openConflictsDesc: 'Reveal the _conflicts folder where locally-edited entries were backed up.',
+  openButton: 'Open',
+  noConflictsFound: 'No _conflicts folder found.',
+  cleanBackupsName: 'Clean old conflict backups',
+  cleanBackupsDesc: 'Delete conflict backup files older than the configured days (set 0 to delete all).',
+  cleanBackupsButton: 'Clean',
+  cleanBackupsDone: (n) => `Removed ${n} conflict backup file(s).`,
+  clearIgnoredName: 'Clear local-delete protection',
+  clearIgnoredDesc: (n) => `${n} memo id(s) currently ignored (deleted locally). Clear to let them be pulled again.`,
+  clearIgnoredButton: 'Clear',
+  clearIgnoredDone: 'Cleared the ignore list.',
+  conflictBackupTitle: (date) => `# Sync conflict backup ${date}`,
+  conflictBackupLocalLabel: 'Current local version (kept in the note):',
+  conflictBackupRemoteLabel: 'Remote version (not applied this time):',
+  diagNotice: (name, flavor, body) => `[${name}] Diagnostics (API version=${flavor}):` + '\n' + body,
+  attachmentDiagNotice: (found, uploaded, reused, failed, detail) => `Attachment handling error: found ${found}, uploaded ${uploaded}, reused ${reused}, failed ${failed}` + (detail ? ` | ${detail}` : ''),
+  aiDisabledHint: 'Enable AI cleanup above to configure the provider, model and prompt.',
+  aiFetchModelsButton: 'Fetch models',
+  aiFetching: 'Fetching…',
+  aiFetchModelsFailed: (msg) => `Could not fetch models: ${msg}`,
+  aiModelPickTitle: (n) => `Pick a model (${n} available)`,
+  aiModelPickCancel: 'Cancel',
+  aiEntryPickTitle: (n) => `Choose a memo entry to run AI on (${n})`,
+  aiEntryPickCancel: 'Cancel',
+  aiTaskPickTitle: 'What should AI do with this entry?',
+  aiTaskLabelPolish: 'Polish the text',
+  aiTaskLabelTags: 'Generate tags',
+  aiTaskLabelBoth: 'Polish + tags',
+  aiNewNoteTitle: 'AI for this new note?',
+  aiNewNoteDesc: 'Optionally let AI polish the text and/or add tags before pushing to Memos.',
+  aiNewNoteSkip: 'Push as-is',
+  aiNewNoteConfirm: 'Push with AI',
+  noticeAiBusy: 'An AI task is already running — please wait.',
+  noticeAiDisabled: 'Enable “AI cleanup” in settings first.',
+  aiTestFailedHTTP: (detail) => `AI request failed: ${detail}`,
+  cmdAiTidy: 'AI: tidy a memo entry in this note',
+  cmdAiPanel: 'Open the Memos AI panel',
+  aiTagSectionTitle: 'AI: generate tags / polish (current note)',
+  aiTagSectionHint: 'Pick the memo entries inside the sync block to generate tags for (multi-select allowed).',
+  aiTagSectionNone: 'Open a note with a sync block first — its memo entries will be listed here.',
+  aiTagSelectAll: 'Select all',
+  aiTagSelectNone: 'Clear',
+  aiTagGenerateBtn: (n) => `Generate tags for ${n} selected`,
+  aiTagNeedSelect: 'Tick at least one memo entry first.',
+  aiTagGenerating: (done, total) => `Generating tags… ${done}/${total}`,
+  aiTagReviewTitle: 'Confirm the AI-generated tags',
+  aiTagReviewDesc: 'All generated tags are ticked by default. Untick, edit or delete any tag, or add your own. Then write them into the note.',
+  aiTagReviewAddPlaceholder: 'Type a tag and press Enter to add (space/comma separated)',
+  aiTagReviewAddBtn: 'Add',
+  aiTagReviewConfirmLocal: 'Confirm (write locally)',
+  aiTagReviewConfirmPush: 'Confirm and push',
+  aiTagReviewCancel: 'Cancel',
+  aiTagReviewNoTags: '(no tags)',
+  aiTagReviewEntryMeta: (id, created) => `memo ${id} · ${created}`,
+  aiTagReviewEmpty: 'All tags are empty — nothing will be written.',
+  aiTagReviewAllEmpty: 'No tags to write — unticked all tags for every memo entry.',
+  aiTagDoneLocal: (n) => `Tags written into ${n} memo entr${n === 1 ? 'y' : 'ies'}.`,
+  aiTagDonePush: (ok, fail) => `Tags written and pushed: ${ok} ok${fail ? `, ${fail} failed` : ''}.`,
+  aiTagPushFailedList: (list) => `Push failed for: ${list}`,
+  aiTagReviewStale: 'The note changed while generating — please re-run.',
+  aiTagReviewNoEntry: 'The memo entry is no longer in the note.',
+  aiTagChipRemove: 'Remove',
+  aiPanelRefreshBtn: 'Refresh',
+  aiPanelClearRunsBtn: 'Clear call log',
+  aiPanelClearRunsDone: (n) => `Cleared ${n} AI call record(s).`,
+  aiPanelCleared: 'Cleared.',
+  aiPolishBtn: (n) => `Polish text for ${n} selected`,
+  aiPolishGenerating: (done, total) => `Polishing… ${done}/${total}`,
+  aiPolishReviewTitle: 'Confirm the AI-polished text',
+  aiPolishReviewDesc: 'Untick an entry to skip it; edit any text before writing. Then write it into the note.',
+  aiPolishReviewCheck: 'Write this entry',
+  aiPolishDoneLocal: (n) => `Polished text written into ${n} memo entr${n === 1 ? 'y' : 'ies'}.`,
+  aiPolishDonePush: (ok, fail) => `Polish written and pushed: ${ok} ok${fail ? `, ${fail} failed` : ''}.`,
+  aiPromptAdminTitle: 'Prompt management',
+  aiPromptAdminToggleShow: 'Show prompt',
+  aiPromptAdminToggleHide: 'Hide prompt',
+  aiPromptKindTags: 'Generate tags prompt',
+  aiPromptKindPolish: 'Polish prompt',
+  aiPromptAdminDesc: 'The system prompt for this function. Edit it, then either overwrite the settings prompt or keep it for this panel only.',
+  aiPromptAdminDefaultNote: 'Showing the built-in default prompt.',
+  aiPromptAdminCustomNote: 'Showing the prompt from settings.',
+  aiPromptAdminSessionNote: 'Showing the panel-only prompt (not saved to settings; lost when the panel is reopened).',
+  aiPromptAdminOverrideBtn: 'Overwrite settings prompt',
+  aiPromptAdminResetBtn: 'Roll back to default prompt',
+  aiPromptAdminOverrideDone: 'Saved to settings.',
+  aiPromptAdminResetDone: 'Rolled back to the default prompt.',
+  aiPromptAdminPlaceholder: 'System prompt…',
+  aiPanelName: 'Memos AI',
+  aiPanelDesc: 'Session log of AI calls (prompt, response) — display only, not written to notes.',
+  aiPanelEmpty: 'No AI runs yet. Use the “AI: tidy a memo entry” command.',
+  aiPanelShowDetails: 'Show prompt / response',
+  aiPanelPromptLabel: 'System prompt',
+  aiPanelUserLabel: 'User message',
+  aiPanelResponseLabel: 'Response',
+  aiPanelRunning: '⏳ 请求中…',
+  aiPanelNoResponse: '(空)',
+  aiPanelCancel: 'Cancel',
+  aiPanelUndo: 'Undo',
+  aiPanelRetry: 'Retry',
+  aiPanelPush: 'Push to Memos',
+  aiStatusRunning: '⏳ AI running…',
+  aiStatusDone: '✔ AI done',
+  aiStatusDoneWritten: '✔ AI written',
+  aiStatusCancelled: '⛔ AI cancelled',
+  aiStatusFailed: '✖ AI failed',
+  aiStatusCancelling: '⛔ cancelling…',
+  aiUndoDone: 'AI change undone.',
+  aiUndoUnavailable: 'Nothing to undo (already reverted or session lost).',
+  aiRunFileMissing: 'The note file no longer exists.',
+  aiTagNotRecognised: 'AI did not return a tag line (expected like #a #b).',
+  aiNoChange: 'AI returned no change.',
+  aiTidyDone: 'AI result written back to the entry.',
+  aiTidyFailed: (msg) => `AI tidy failed: ${msg}`,
+  aiTestName: 'Test AI connection',
+  aiTestDesc: 'Send a tiny request to verify the endpoint, key and model.',
+  aiTestButton: 'Test',
+  aiTesting: 'Testing…',
+  aiTestOk: 'AI connection OK.',
+  aiInvalidConfig: 'Set the API base URL first.',
+  aiNoModels: 'The endpoint returned no models.',
+  aiNoModel: 'Set a model id first.',
   noticeSyncFailedFor: (name, e) => `[${name}] Memos sync failed: ${e}`,
   noticeNoMemosRangeFor: (name) => `[${name}] No Memos found within the selected time range.`,
   noticeNoServerMemosFor: (name) => `[${name}] The server returned 0 Memos: either the account has no Memos, or the access token is invalid.`,
@@ -349,7 +651,6 @@ const EN: I18n = {
   noticePushedSelectionFor: (name, file) => `[${name}] Pushed the selected text from ${file}.`,
   noticeCrossAccountDenied: (target, owner) => `This note belongs to Memos "${owner}" — cannot operate with "${target}". Open a note under "${target}"'s folder, or use the matching account.`,
   noticeNoEnabledAccount: 'No enabled Memos account. Please add or enable an account in settings.',
-  noticeBusyLater: (name) => `[${name}] Another sync is running, please try again shortly.`,
   noticeAlreadyRunning: (name) => `[${name}] This operation is already running.`,
   noticeAlreadyQueued: (name) => `[${name}] This operation is already queued.`,
   noticeQueued: (name, pending) => `[${name}] Queued — ${pending} task(s) ahead.`,
@@ -395,12 +696,14 @@ const EN: I18n = {
   errAccountFolderDup: (folder, owner) => `Target folder "${folder}" is already used by account "${owner}".`,
   errAccountAttachDup: (folder, owner) => `Attachments folder "${folder}" is already used by account "${owner}".`,
   errAccountFolderEmpty: 'Target notes folder cannot be empty.',
-  diagBtnActive: 'Run'
 };
 
 const ZH: I18n = {
   ribbonSync: '同步 Memos',
   cmdSyncNow: '立即同步 Memos',
+  cmdSyncIncremental: '立即同步 Memos（增量）',
+  cmdSyncForce: '立即同步 Memos（全量重建）',
+  cmdSyncCancel: '取消正在进行的 Memos 同步',
   cmdPullFile: '拉取当前文件（Memos -> 笔记）',
   cmdPushFile: '推送当前文件到 Memos（笔记 -> Memos）',
   cmdPushSelection: '推送选中内容到 Memos',
@@ -460,21 +763,10 @@ const ZH: I18n = {
   modalWarn: '该批量替换只会立即执行一次。是否继续？',
   modalCancel: '取消',
   modalConfirm: '替换所有文件中的标记',
-  noticeSyncing: '正在同步 Memos…',
-  noticeNoMemosRange: '所选时间范围内未找到 Memos。',
-  noticeSyncComplete: (n) => `Memos 同步完成（${n} 条）。`,
   noticeSyncFailed: (e) => `Memos 同步失败：${e}`,
-  noticePulling: (name) => `正在拉取 ${name}…`,
-  noticePullNoMemos: (name) => `未找到 ${name} 对应的 Memos（按当前目录格式）。`,
-  noticeNoServerMemos: '服务器返回 0 条 Memos：可能账号里没有 Memo，也可能访问令牌无效。',
-  noticeMissingConfig: '请先在插件设置中填写 Memos 服务器地址与访问令牌。',
-  noticeAuthFailed: (status) => `鉴权失败（HTTP ${status}）。访问令牌无效、已过期或无权限——请检查插件设置中的「访问令牌」。`,
-  noticePulled: (n, name) => `已拉取 ${n} 天内容到 ${name}。`,
-  noticePullFailed: (e) => `拉取失败：${e}`,
   noticeNoBlock: '该文件中未找到同步区块。',
   noticeNoEntries: '没有可推送的条目。',
   noticeNothingNew: (skipped, remoteCount) => `没有新内容可推送（已跳过 ${skipped} 条已存在条目；服务器共 ${remoteCount} 条）。`,
-  noticePushed: (created, updated, name, skipped) => `已同步 ${name}：新增 ${created} 条、更新 ${updated} 条${skipped ? `（跳过 ${skipped} 条）` : ''}。`,
   noticePushFailed: (e) => `推送失败：${e}`,
   noticeNoSelection: '请先选中一段文字，或用「推送当前文件」同步整篇笔记。',
   confirmSelectionTitle: '将选中内容推送为新的 Memo？',
@@ -482,10 +774,7 @@ const ZH: I18n = {
   confirmSelectionOk: '推送选中内容（新建 Memo）',
   confirmSelectionCancel: '取消',
   noticeSelectionCancelled: '已取消推送选中内容。',
-  noticeAttachmentDiag: (found, resolved, moved, uploaded, failed) => `附件：识别 ${found}，定位 ${resolved}，移动 ${moved}，上传 ${uploaded}，失败 ${failed}。`,
   noticeEmptyNote: '没有可推送的内容：跳过元数据后正文为空。',
-  noticePushedSelection: (name) => `已推送 ${name} 中选中的内容。`,
-  noticeWrappedFile: (name) => `已将 ${name} 全文用同步标记包裹并推送。`,
   noticeMarkersUpdated: (n, root) => `已在「${root}」下更新 ${n} 个文件的标记。`,
   noticeInvalidMarker: (e) => `标记无效：${e}`,
   noticeMarkerCancelled: '已取消更改标记。',
@@ -501,6 +790,162 @@ const ZH: I18n = {
   pickForPush: '推送',
   noticeSyncingFor: (name) => `【${name}】正在同步 Memos…`,
   noticeSyncCompleteFor: (name, n) => `【${name}】Memos 同步完成（${n} 条）。`,
+  noticeSyncCancelling: '正在取消同步…',
+  noticeSyncCancelled: (name) => `【${name}】已取消同步。`,
+  noticeProgressFor: (name, done, total) => `【${name}】同步中… ${done}/${total}`,
+  noticeConflictsBackedUp: (name, n) => `【${name}】${n} 条被本地编辑过的条目已保留，并备份到 _conflicts。`,
+  headFilters: '筛选',
+  includeTagsName: '仅包含标签',
+  includeTagsDesc: '逗号分隔。填写后仅拉取带这些标签的 memo（留空 = 全部）。',
+  excludeTagsName: '排除标签',
+  excludeTagsDesc: '逗号分隔。带这些标签的 memo 一律不拉取。',
+  skipArchivedName: '跳过归档 memo',
+  skipArchivedDesc: '不拉取服务器状态为 ARCHIVED 的 memo。',
+  startupDelayName: '启动同步延迟（秒）',
+  startupDelayDesc: 'Obsidian 打开后等待多久再执行自动同步。',
+  skipIfSyncedName: '今天已同步则跳过',
+  skipIfSyncedDesc: '启动时跳过今天已成功同步过的账号。',
+  aiSectionName: 'AI 整理（可选）',
+  aiEnabledName: '启用 AI 整理',
+  aiEnabledDesc: '拉取时用 OpenAI 兼容模型改写每条 memo，再写入笔记。',
+  aiProviderName: '服务商',
+  aiProviderDesc: '按服务商预填 base URL；选「自定义」可自行填写。',
+  aiProviderCustom: '自定义',
+  aiBaseUrlName: 'API Base URL',
+  aiBaseUrlDesc: 'chat-completions 接口根地址（缺少时自动补 /v1）。',
+  aiKeyName: 'API Key',
+  aiKeyDesc: '作为 Bearer token 发送，仅存于插件设置中。',
+  aiModelName: '模型',
+  aiModelDesc: '模型 id，如 gpt-4o-mini / deepseek-chat。',
+  aiPolishPromptName: '整理正文 提示词（可编辑）',
+  aiPolishPromptDesc: '“整理正文”任务的 system 提示词；显示的是内置默认，改动即覆盖。',
+  aiTagsPromptName: '生成标签 提示词（可编辑）',
+  aiTagsPromptDesc: '“生成标签”任务的 system 提示词；显示的是内置默认，改动即覆盖。',
+  aiResetPromptButton: '恢复默认提示词',
+  aiPromptDefaultNote: '当前为内置默认，编辑后会覆盖它。',
+  maintenanceName: '维护',
+  openConflictsName: '打开冲突备份目录',
+  openConflictsDesc: '定位本地编辑条目被备份到的 _conflicts 目录。',
+  openButton: '打开',
+  noConflictsFound: '未找到 _conflicts 目录。',
+  cleanBackupsName: '清理旧冲突备份',
+  cleanBackupsDesc: '删除超过设定天数的冲突备份文件（设为 0 删除全部）。',
+  cleanBackupsButton: '清理',
+  cleanBackupsDone: (n) => `已删除 ${n} 个冲突备份文件。`,
+  clearIgnoredName: '清除本地删除保护',
+  clearIgnoredDesc: (n) => `当前忽略（本地已删除）的 memo id 共 ${n} 个。清除后可重新拉取。`,
+  clearIgnoredButton: '清除',
+  clearIgnoredDone: '已清除忽略列表。',
+  conflictBackupTitle: (date) => `# 同步冲突备份 ${date}`,
+  conflictBackupLocalLabel: '当前本地版本（已保留在笔记中）：',
+  conflictBackupRemoteLabel: '远端版本（本次未覆盖）：',
+  diagNotice: (name, flavor, body) => `【${name}】诊断（当前 API 版本=${flavor}）：` + '\n' + body,
+  attachmentDiagNotice: (found, uploaded, reused, failed, detail) => `附件处理异常：识别 ${found}，上传 ${uploaded}，复用 ${reused}，失败 ${failed}` + (detail ? ` | ${detail}` : ''),
+  aiDisabledHint: '在上方启用 AI 整理后，即可配置服务商、模型与提示词。',
+  aiFetchModelsButton: '拉取模型',
+  aiFetching: '拉取中…',
+  aiFetchModelsFailed: (msg) => `拉取模型失败：${msg}`,
+  aiModelPickTitle: (n) => `选择模型（共 ${n} 个）`,
+  aiModelPickCancel: '取消',
+  aiEntryPickTitle: (n) => `选择要 AI 处理的 memo 条目（共 ${n} 条）`,
+  aiEntryPickCancel: '取消',
+  aiTaskPickTitle: '要用 AI 对这个条目做什么？',
+  aiTaskLabelPolish: '整理正文',
+  aiTaskLabelTags: '生成标签',
+  aiTaskLabelBoth: '整理 + 标签',
+  aiNewNoteTitle: '这条新笔记要用 AI 吗？',
+  aiNewNoteDesc: '可选：推送前让 AI 整理正文和/或生成标签。',
+  aiNewNoteSkip: '原样推送',
+  aiNewNoteConfirm: '用 AI 推送',
+  noticeAiBusy: '已有 AI 任务在运行，请稍候。',
+  noticeAiDisabled: '请先在设置中开启「AI 整理」。',
+  aiTestFailedHTTP: (detail) => `AI 请求失败：${detail}`,
+  cmdAiTidy: 'AI：整理当前笔记的 Memo 条目',
+  cmdAiPanel: '打开 Memos AI 面板',
+  aiTagSectionTitle: 'AI：生成标签 / 整理（当前笔记）',
+  aiTagSectionHint: '勾选同步区块内的 memo 条目来生成标签（可多选）。',
+  aiTagSectionNone: '请先打开一篇带同步区块的笔记 —— 它的 memo 条目会列在这里。',
+  aiTagSelectAll: '全选',
+  aiTagSelectNone: '清空',
+  aiTagGenerateBtn: (n) => `为选中的 ${n} 条生成标签`,
+  aiTagNeedSelect: '请先勾选至少一个 memo 条目。',
+  aiTagGenerating: (done, total) => `正在生成标签… ${done}/${total}`,
+  aiTagReviewTitle: '确认 AI 生成的标签',
+  aiTagReviewDesc: '默认全选 AI 生成的标签。可以取消勾选、修改或删除标签，也可以新增补充 tag，然后确认写入。',
+  aiTagReviewAddPlaceholder: '输入标签后回车添加（空格 / 逗号分隔）',
+  aiTagReviewAddBtn: '添加',
+  aiTagReviewConfirmLocal: '确认（写入本地）',
+  aiTagReviewConfirmPush: '确认并推送',
+  aiTagReviewCancel: '取消',
+  aiTagReviewNoTags: '（无标签）',
+  aiTagReviewEntryMeta: (id, created) => `memo ${id} · ${created}`,
+  aiTagReviewEmpty: '所有标签都为空 —— 不会写入。',
+  aiTagReviewAllEmpty: '没有可写入的标签 —— 所有条目的标签都被取消了。',
+  aiTagDoneLocal: (n) => `已为 ${n} 个 memo 条目写入标签。`,
+  aiTagDonePush: (ok, fail) => `已写入并推送：${ok} 条成功${fail ? `，${fail} 条失败` : ''}。`,
+  aiTagPushFailedList: (list) => `推送失败：${list}`,
+  aiTagReviewStale: '生成期间笔记已发生变化，请重新生成。',
+  aiTagReviewNoEntry: '该 memo 条目已不在笔记中。',
+  aiTagChipRemove: '移除',
+  aiPanelRefreshBtn: '刷新',
+  aiPanelClearRunsBtn: '清除调用记录',
+  aiPanelClearRunsDone: (n) => `已清除 ${n} 条 AI 调用记录。`,
+  aiPanelCleared: '已清除。',
+  aiPolishBtn: (n) => `整理正文（选中 ${n} 条）`,
+  aiPolishGenerating: (done, total) => `正在整理… ${done}/${total}`,
+  aiPolishReviewTitle: '确认 AI 整理的正文',
+  aiPolishReviewDesc: '可取消勾选某条不写入，正文可修改后再确认写入。',
+  aiPolishReviewCheck: '写入这条',
+  aiPolishDoneLocal: (n) => `已为 ${n} 个 memo 条目写入整理后的正文。`,
+  aiPolishDonePush: (ok, fail) => `已写入并推送：${ok} 条成功${fail ? `，${fail} 条失败` : ''}。`,
+  aiPromptAdminTitle: '提示词管理',
+  aiPromptAdminToggleShow: '展开提示词',
+  aiPromptAdminToggleHide: '收起提示词',
+  aiPromptKindTags: '生成标签 提示词',
+  aiPromptKindPolish: '整理正文 提示词',
+  aiPromptAdminDesc: '该功能的 system 提示词。可修改后选择是否覆盖配置项；不覆盖只在当前 Memos AI 面板保留，重开面板后失效。',
+  aiPromptAdminDefaultNote: '当前显示的是内置默认提示词。',
+  aiPromptAdminCustomNote: '当前显示的是配置项里保存的提示词。',
+  aiPromptAdminSessionNote: '当前显示的是面板内临时提示词（未写入配置，重开面板后失效）。',
+  aiPromptAdminOverrideBtn: '覆盖配置项提示词',
+  aiPromptAdminResetBtn: '回滚默认提示词',
+  aiPromptAdminOverrideDone: '已保存到配置项。',
+  aiPromptAdminResetDone: '已回滚为默认提示词。',
+  aiPromptAdminPlaceholder: 'System 提示词…',
+  aiPanelName: 'Memos AI',
+  aiPanelDesc: 'AI 调用记录（prompt/返回），仅展示，不写入笔记。',
+  aiPanelEmpty: '还没有 AI 调用。用命令「AI：整理当前笔记的 Memo 条目」。',
+  aiPanelShowDetails: '展开 prompt / 返回',
+  aiPanelPromptLabel: 'System 提示词',
+  aiPanelUserLabel: '用户消息',
+  aiPanelResponseLabel: 'AI 返回',
+  aiPanelRunning: '⏳ 请求中…',
+  aiPanelNoResponse: '（空）',
+  aiPanelCancel: '取消',
+  aiPanelUndo: '撤销',
+  aiPanelRetry: '重试',
+  aiPanelPush: '推送到 Memos',
+  aiStatusRunning: '⏳ AI 运行中…',
+  aiStatusDone: '✔ AI 完成',
+  aiStatusDoneWritten: '✔ AI 已写回',
+  aiStatusCancelled: '⛔ AI 已取消',
+  aiStatusFailed: '✖ AI 失败',
+  aiStatusCancelling: '⛔ 正在取消…',
+  aiUndoDone: '已撤销 AI 改动。',
+  aiUndoUnavailable: '无可撤销（已恢复或会话已丢）。',
+  aiRunFileMissing: '笔记文件已不存在。',
+  aiTagNotRecognised: 'AI 没有返回标签行（应形如 #a #b）。',
+  aiNoChange: 'AI 没有返回任何改动。',
+  aiTidyDone: 'AI 结果已写回该条目。',
+  aiTidyFailed: (msg) => `AI 整理失败：${msg}`,
+  aiTestName: '测试 AI 连接',
+  aiTestDesc: '发送一次最小请求，验证地址、密钥与模型。',
+  aiTestButton: '测试',
+  aiTesting: '测试中…',
+  aiTestOk: 'AI 连接正常。',
+  aiInvalidConfig: '请先填写 API Base URL。',
+  aiNoModels: '该接口未返回任何模型。',
+  aiNoModel: '请先填写模型 id。',
   noticeSyncFailedFor: (name, e) => `【${name}】Memos 同步失败：${e}`,
   noticeNoMemosRangeFor: (name) => `【${name}】所选时间范围内未找到 Memos。`,
   noticeNoServerMemosFor: (name) => `【${name}】服务器返回 0 条 Memos：可能该账号里没有 Memo，也可能访问令牌无效。`,
@@ -514,7 +959,6 @@ const ZH: I18n = {
   noticePushedSelectionFor: (name, file) => `【${name}】已推送 ${file} 中选中的内容。`,
   noticeCrossAccountDenied: (target, owner) => `该笔记属于 Memos「${owner}」，不能对「${target}」操作。请打开「${target}」目录下的笔记，或改用对应账号。`,
   noticeNoEnabledAccount: '没有已启用的 Memos 账号，请先在设置中添加或启用账号。',
-  noticeBusyLater: (name) => `【${name}】有任务正在运行，请稍后再试。`,
   noticeAlreadyRunning: (name) => `【${name}】该操作正在运行中。`,
   noticeAlreadyQueued: (name) => `【${name}】该操作已在队列中。`,
   noticeQueued: (name, pending) => `【${name}】已加入队列——前面还有 ${pending} 个任务。`,
@@ -560,11 +1004,13 @@ const ZH: I18n = {
   errAccountFolderDup: (folder, owner) => `目标笔记目录「${folder}」已被账号「${owner}」使用。`,
   errAccountAttachDup: (folder, owner) => `附件目录「${folder}」已被账号「${owner}」使用。`,
   errAccountFolderEmpty: '目标笔记目录不能为空。',
-  diagBtnActive: '执行'
 };
 
 const LANG: Lang = detectLang();
 const T: I18n = LANG === 'zh' ? ZH : EN;
+
+/** AI model ids fetched from the endpoint (session cache, shared across rerenders). */
+let aiFetchedModels: string[] = [];
 
 /** A concrete REST API surface Memos answers on. */
 type ApiSurface = 'modern' | 'v1';
@@ -596,6 +1042,12 @@ interface MemosAccount {
   downloadAttachments: boolean;
   dateFolderFormat: string;
   pushAttachments: boolean;
+  /** Only pull memos carrying one of these tags (comma list, empty = all). */
+  includeTags: string;
+  /** Never pull memos carrying any of these tags (comma list). */
+  excludeTags: string;
+  /** Skip memos whose server state is ARCHIVED. */
+  skipArchivedMemos: boolean;
   /**
    * Which REST API version this account speaks. 'auto' detects the surface by
    * probing the server (GET /api/instance/profile) and remembers the answer in
@@ -607,6 +1059,20 @@ interface MemosAccount {
    * Absent until the first probe resolves it. Ignored when apiFlavor is pinned.
    */
   apiFlavorResolved?: ApiSurface;
+}
+
+/** AI cleanup provider settings (OpenAI-compatible chat completions). */
+type AiProvider = 'lmstudio' | 'deepseek' | 'openai' | 'custom';
+interface AiSettings {
+  enabled: boolean;
+  provider: AiProvider;
+  apiBaseUrl: string;
+  apiKey: string;
+  modelName: string;
+  /** Custom system prompt for "polish" (body tidy); empty = built-in default. */
+  polishPrompt: string;
+  /** Custom system prompt for "tags" (generate tags); empty = built-in default. */
+  tagsPrompt: string;
 }
 
 interface MemosSyncSettings {
@@ -626,6 +1092,14 @@ interface MemosSyncSettings {
   autoSyncInterval: number;
   /** Print every request URL/status to the console (diagnostics). Default off. */
   debugLog: boolean;
+  /** Skip an automatic startup sync for accounts already synced today. */
+  skipIfSyncedToday: boolean;
+  /** Seconds to wait after startup before the automatic sync runs. */
+  startupSyncDelaySec: number;
+  /** AI cleanup settings (OpenAI-compatible). */
+  ai: AiSettings;
+  /** Days of conflict backups to keep when cleaning (0 = delete all). */
+  cleanupBackupsDays: number;
 }
 
 const DEFAULT_ACCOUNT_FIELDS = {
@@ -638,6 +1112,9 @@ const DEFAULT_ACCOUNT_FIELDS = {
   downloadAttachments: true,
   dateFolderFormat: '',
   pushAttachments: true,
+  includeTags: '',
+  excludeTags: '',
+  skipArchivedMemos: false,
   apiFlavor: 'auto' as ApiFlavor
 };
 
@@ -667,7 +1144,19 @@ const DEFAULT_SETTINGS: MemosSyncSettings = {
   endMarker: DEFAULT_END_MARKER,
   syncOnStartup: true,
   autoSyncInterval: 0,
-  debugLog: false
+  debugLog: false,
+  skipIfSyncedToday: false,
+  startupSyncDelaySec: 3,
+  ai: {
+    enabled: false,
+    provider: 'openai',
+    apiBaseUrl: 'https://api.openai.com',
+    apiKey: '',
+    modelName: 'gpt-4o-mini',
+    polishPrompt: '',
+    tagsPrompt: ''
+  },
+  cleanupBackupsDays: 30
 };
 
 interface MemoAttachment {
@@ -680,6 +1169,11 @@ interface MemoItem {
   content?: string;
   createTime?: string | number;
   displayTime?: string | number;
+  updateTime?: string | number;
+  /** 'NORMAL' | 'ARCHIVED' (server memo state). */
+  state?: string;
+  tags?: string[];
+  visibility?: string;
   attachments?: MemoAttachment[];
   resources?: MemoAttachment[];
 }
@@ -854,6 +1348,759 @@ class AccountPickModal extends Modal {
   onClose() { this.contentEl.empty(); if (!this.answered) this.resolve(null); }
 }
 
+/** Modal that lists the AI model ids fetched from the endpoint so the user can pick one. */
+class ModelPickModal extends Modal {
+  private models: string[];
+  private current: string;
+  private resolve: (model: string | null) => void;
+  private answered = false;
+  constructor(app: App, models: string[], current: string, resolve: (model: string | null) => void) {
+    super(app);
+    this.models = models; this.current = current; this.resolve = resolve;
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.createEl('h2', { text: T.aiModelPickTitle(this.models.length) });
+    const list = contentEl.createDiv({ cls: 'memos-sync-model-pick-list' });
+    list.setCssStyles({ maxHeight: '50vh', overflowY: 'auto', marginBottom: '12px' });
+    for (const m of this.models) {
+      const row = list.createDiv({ cls: 'memos-sync-model-pick-row' });
+      row.setCssStyles({ padding: '6px 10px', cursor: 'pointer', borderRadius: '4px' });
+      row.setText(m);
+      if (m === this.current) row.setCssStyles({ fontWeight: '600', background: 'var(--background-modifier-hover)' });
+      row.addEventListener('click', () => { this.answered = true; this.close(); this.resolve(m); });
+    }
+    const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
+    buttons.createEl('button', { text: T.aiModelPickCancel }).addEventListener('click', () => { this.answered = true; this.close(); this.resolve(null); });
+  }
+  onClose() { this.contentEl.empty(); if (!this.answered) this.resolve(null); }
+}
+
+/** Modal letting the user pick which memo entry (in a day note) to run AI on. */
+class AiEntryPickModal extends Modal {
+  private entries: { index: number; preview: string }[];
+  private resolve: (index: number | null) => void;
+  private answered = false;
+  constructor(app: App, entries: { index: number; preview: string }[], resolve: (index: number | null) => void) {
+    super(app); this.entries = entries; this.resolve = resolve;
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.createEl('h2', { text: T.aiEntryPickTitle(this.entries.length) });
+    const list = contentEl.createDiv({ cls: 'memos-sync-ai-entry-list' });
+    list.setCssStyles({ maxHeight: '55vh', overflowY: 'auto', marginBottom: '12px' });
+    for (const e of this.entries) {
+      const row = list.createDiv({ cls: 'memos-sync-ai-entry-row' });
+      row.setCssStyles({ padding: '8px 10px', cursor: 'pointer', borderRadius: '4px', borderBottom: '1px solid var(--background-modifier-border)' });
+      row.setText(e.preview);
+      row.addEventListener('click', () => { this.answered = true; this.close(); this.resolve(e.index); });
+    }
+    const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
+    buttons.createEl('button', { text: T.aiEntryPickCancel }).addEventListener('click', () => { this.answered = true; this.close(); this.resolve(null); });
+  }
+  onClose() { this.contentEl.empty(); if (!this.answered) this.resolve(null); }
+}
+
+/** Modal to choose the AI task kind (polish / tags / both) for one entry. */
+class AiTaskPickModal extends Modal {
+  private resolve: (kind: AiTaskKind | null) => void;
+  private answered = false;
+  constructor(app: App, resolve: (kind: AiTaskKind | null) => void) { super(app); this.resolve = resolve; }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.createEl('h2', { text: T.aiTaskPickTitle });
+    const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
+    buttons.createEl('button', { text: T.aiTaskLabelPolish }).addEventListener('click', () => { this.answered = true; this.close(); this.resolve('polish'); });
+    buttons.createEl('button', { text: T.aiTaskLabelTags }).addEventListener('click', () => { this.answered = true; this.close(); this.resolve('tags'); });
+    buttons.createEl('button', { text: T.aiTaskLabelBoth }).addEventListener('click', () => { this.answered = true; this.close(); this.resolve('both'); });
+    buttons.createEl('button', { text: T.aiEntryPickCancel }).addEventListener('click', () => { this.answered = true; this.close(); this.resolve(null); });
+  }
+  onClose() { this.contentEl.empty(); if (!this.answered) this.resolve(null); }
+}
+
+/** Prompt shown when pushing a brand-new note: optionally polish / tag via AI first. */
+class AiNewNotePromptModal extends Modal {
+  private resolve: (choice: { polish: boolean; tags: boolean } | null) => void;
+  private polish = false;
+  private tags = false;
+  private answered = false;
+  constructor(app: App, resolve: (choice: { polish: boolean; tags: boolean } | null) => void) { super(app); this.resolve = resolve; }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.createEl('h2', { text: T.aiNewNoteTitle });
+    contentEl.createEl('p', { text: T.aiNewNoteDesc, cls: 'setting-item-description' });
+    const mk = (label: string, get: () => boolean, set: (v: boolean) => void) => {
+      const row = contentEl.createDiv({ cls: 'memos-sync-ai-newnote-row' });
+      row.setCssStyles({ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0' });
+      const cb = row.createEl('input', { type: 'checkbox' });
+      cb.checked = get();
+      cb.addEventListener('change', () => set(cb.checked));
+      row.createSpan({ text: label });
+    };
+    mk(T.aiTaskLabelPolish, () => this.polish, (v) => { this.polish = v; });
+    mk(T.aiTaskLabelTags, () => this.tags, (v) => { this.tags = v; });
+    const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
+    buttons.createEl('button', { text: T.aiNewNoteSkip }).addEventListener('click', () => { this.answered = true; this.close(); this.resolve(null); });
+    buttons.createEl('button', { text: T.aiNewNoteConfirm, cls: 'mod-cta' }).addEventListener('click', () => {
+      this.answered = true; this.close(); this.resolve({ polish: this.polish, tags: this.tags });
+    });
+  }
+  onClose() { this.contentEl.empty(); if (!this.answered) this.resolve(null); }
+}
+
+const VIEW_TYPE_AI_LOG = 'memos-sync-ai-log';
+
+/** One memo entry offered in the panel's tag-generation list. */
+export interface AiTagEntryInput {
+  /** Index of the entry inside the parsed sync block. */
+  index: number;
+  /** %%memos-id:...%% of the entry (may be empty for a brand-new entry). */
+  memoId: string;
+  /** "YYYY-MM-DD HH:MM" creation display for the review-list title. */
+  created: string;
+  /** Short one-line preview of the entry body. */
+  preview: string;
+  /** Tags the AI produced for this entry (all ticked by default). */
+  tags: string[];
+}
+
+/** What the review modal hands back when the user presses a confirm button. */
+export interface AiTagReviewResult {
+  action: 'local' | 'push';
+  entries: { index: number; memoId: string; tags: string[] }[];
+}
+
+/** A memo entry in the current note's sync block, as listed in the panel. */
+export interface AiTagEntryDraft {
+  index: number;
+  memoId: string;
+  timeStr: string;
+  /** "YYYY-MM-DD HH:MM" derived from the note date + the entry's HH:MM. */
+  created: string;
+  preview: string;
+  /** What gets sent to the AI: the entry body minus the "- **HH:MM**" prefix. */
+  contentBody: string;
+}
+
+/**
+ * Tag review modal shown after ALL tag generations finished.
+ * - A hard modal: ESC / click on the blank backdrop does NOT close it
+ *   (close() refuses until a button explicitly allows it).
+ * - Default: every AI tag is ticked. Each entry has its own tag list titled
+ *   with the memo id + creation time (multiple entries => multiple lists).
+ * - Per tag: checkbox (include/exclude) + editable text + delete.
+ * - Per entry: an input to add extra tags.
+ * - Two confirm buttons: 确认（写入本地） / 确认并推送.
+ */
+class AiTagReviewModal extends Modal {
+  private entries: AiTagEntryInput[];
+  private resolve: (r: AiTagReviewResult | null) => void;
+  private settled = false;
+  private allowClose = false;
+  /** Per-entry working state (built in onOpen). */
+  private state: { tags: { text: string; on: boolean }[]; addInput: HTMLInputElement | null }[] = [];
+
+  constructor(app: App, entries: AiTagEntryInput[], resolve: (r: AiTagReviewResult | null) => void) {
+    super(app);
+    this.entries = entries;
+    this.resolve = resolve;
+  }
+
+  /** Block the modal's built-in close paths (backdrop click / ESC) until a button allows it. */
+  close(): void {
+    if (!this.allowClose) return;
+    super.close();
+  }
+
+  private finish(result: AiTagReviewResult | null): void {
+    if (this.settled) return;
+    this.settled = true;
+    this.allowClose = true;
+    this.close();
+    this.resolve(result);
+  }
+
+  private collect(entryIdx: number): string[] {
+    const st = this.state[entryIdx];
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const t of st.tags) {
+      if (!t.on) continue;
+      const v = normalizeTag(t.text);
+      if (!v) continue;
+      const k = v.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k); out.push(v);
+    }
+    return out;
+  }
+
+  onOpen(): void {
+    const { contentEl, modalEl } = this;
+    if (modalEl) modalEl.addClass('memos-sync-tag-review-modal');
+    contentEl.empty();
+    contentEl.createEl('h2', { text: T.aiTagReviewTitle });
+    contentEl.createEl('p', { text: T.aiTagReviewDesc, cls: 'setting-item-description' });
+
+    const entries = this.entries;
+    this.state = entries.map(() => ({ tags: [], addInput: null }));
+
+    entries.forEach((entry, ei) => {
+      const card = contentEl.createDiv({ cls: 'memos-sync-tag-review-entry' });
+      card.setCssStyles({
+        border: '1px solid var(--background-modifier-border)', borderRadius: '8px',
+        padding: '8px 12px', marginBottom: '12px',
+      });
+
+      // ---- title: memo id + created time ----
+      const title = card.createDiv({ cls: 'memos-sync-tag-review-entry-title' });
+      title.setCssStyles({ fontWeight: '600', marginBottom: '4px' });
+      const meta = T.aiTagReviewEntryMeta(entry.memoId || '—', entry.created || entry.preview);
+      title.setText(meta);
+      if (entry.preview) {
+        const pv = card.createDiv({ cls: 'setting-item-description', text: entry.preview });
+        pv.setCssStyles({ fontSize: '0.85em', marginBottom: '6px' });
+      }
+
+      // ---- tag chips: checkbox + editable text + delete ----
+      const list = card.createDiv({ cls: 'memos-sync-tag-review-tags' });
+      if (entry.tags.length === 0) {
+        list.createDiv({ cls: 'memos-sync-tag-review-empty setting-item-description', text: T.aiTagReviewNoTags });
+      }
+      const redraw = () => {
+        list.empty();
+        this.state[ei].tags.forEach((tg, ti) => {
+          const row = list.createDiv({ cls: 'memos-sync-tag-review-chip' });
+          row.setCssStyles({ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' });
+          const cb = row.createEl('input', { type: 'checkbox' });
+          cb.checked = tg.on;
+          cb.addEventListener('change', () => { tg.on = cb.checked; });
+          const inp = row.createEl('input', { type: 'text' });
+          inp.value = tg.text;
+          inp.setCssStyles({ flex: '1' });
+          inp.addEventListener('change', () => { tg.text = inp.value; });
+          const del = row.createEl('button', { text: T.aiTagChipRemove });
+          del.addEventListener('click', () => { this.state[ei].tags.splice(ti, 1); redraw(); });
+        });
+      };
+      this.state[ei].tags = (entry.tags || []).map((t) => ({ text: t, on: true }));
+      redraw();
+
+      // ---- add-tag input (Enter or 添加 button) ----
+      const addRow = card.createDiv({ cls: 'memos-sync-tag-review-add' });
+      addRow.setCssStyles({ display: 'flex', gap: '6px', marginTop: '6px' });
+      const addInp = addRow.createEl('input', { type: 'text', attr: { placeholder: T.aiTagReviewAddPlaceholder } });
+      addInp.setCssStyles({ flex: '1' });
+      const doAdd = () => {
+        const parsed = parseTagOutput(addInp.value || '');
+        if (parsed.length === 0) return;
+        const cur = this.state[ei].tags;
+        const seen = new Set(cur.map((t) => normalizeTag(t.text).toLowerCase()));
+        for (const t of parsed) {
+          const k = t.toLowerCase();
+          if (seen.has(k)) continue;
+          seen.add(k);
+          cur.push({ text: t, on: true });
+        }
+        addInp.value = '';
+        redraw();
+      };
+      addInp.addEventListener('keydown', (ev: KeyboardEvent) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); doAdd(); }
+      });
+      addRow.createEl('button', { text: T.aiTagReviewAddBtn }).addEventListener('click', doAdd);
+      this.state[ei].addInput = addInp;
+    });
+
+    // ---- buttons ----
+    const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
+    buttons.createEl('button', { text: T.aiTagReviewCancel }).addEventListener('click', () => this.finish(null));
+    buttons.createEl('button', { text: T.aiTagReviewConfirmLocal }).addEventListener('click', () => this.submit('local'));
+    buttons.createEl('button', { text: T.aiTagReviewConfirmPush, cls: 'mod-cta' }).addEventListener('click', () => this.submit('push'));
+  }
+
+  private submit(action: 'local' | 'push'): void {
+    const out = this.entries.map((e, ei) => ({ index: e.index, memoId: e.memoId, tags: this.collect(ei) }));
+    const anyTag = out.some((o) => o.tags.length > 0);
+    if (!anyTag) { new Notice(T.aiTagReviewEmpty); return; }
+    this.finish({ action, entries: out });
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+    if (!this.settled) { this.settled = true; this.resolve(null); }
+  }
+}
+
+/** One entry offered in the polish (整理正文) review. */
+export interface AiPolishEntryInput {
+  index: number;
+  memoId: string;
+  created: string;
+  preview: string;
+  /** The AI's polished text for this entry. */
+  text: string;
+}
+
+export interface AiPolishReviewResult {
+  action: 'local' | 'push';
+  entries: { index: number; memoId: string; text: string }[];
+}
+
+/**
+ * Review modal for the batch "整理正文" (polish) flow — shown after ALL polish
+ * calls finished. Same hard-modal rules as AiTagReviewModal (cannot be closed
+ * by backdrop/ESC): per entry a checkbox (default on) + an editable textarea.
+ */
+class AiPolishReviewModal extends Modal {
+  private entries: AiPolishEntryInput[];
+  private resolve: (r: AiPolishReviewResult | null) => void;
+  private settled = false;
+  private allowClose = false;
+  private state: { on: boolean; text: string }[] = [];
+
+  constructor(app: App, entries: AiPolishEntryInput[], resolve: (r: AiPolishReviewResult | null) => void) {
+    super(app);
+    this.entries = entries;
+    this.resolve = resolve;
+  }
+
+  close(): void { if (!this.allowClose) return; super.close(); }
+
+  private finish(result: AiPolishReviewResult | null): void {
+    if (this.settled) return;
+    this.settled = true;
+    this.allowClose = true;
+    this.close();
+    this.resolve(result);
+  }
+
+  onOpen(): void {
+    const { contentEl, modalEl } = this;
+    if (modalEl) modalEl.addClass('memos-sync-polish-review-modal');
+    contentEl.empty();
+    contentEl.createEl('h2', { text: T.aiPolishReviewTitle });
+    contentEl.createEl('p', { text: T.aiPolishReviewDesc, cls: 'setting-item-description' });
+
+    this.state = this.entries.map((e) => ({ on: true, text: e.text || '' }));
+
+    this.entries.forEach((entry, ei) => {
+      const card = contentEl.createDiv({ cls: 'memos-sync-polish-review-entry' });
+      card.setCssStyles({
+        border: '1px solid var(--background-modifier-border)', borderRadius: '8px',
+        padding: '8px 12px', marginBottom: '12px',
+      });
+      const title = card.createDiv({ cls: 'memos-sync-polish-review-entry-title' });
+      title.setCssStyles({ fontWeight: '600', marginBottom: '4px' });
+      title.setText(T.aiTagReviewEntryMeta(entry.memoId || '—', entry.created || entry.preview));
+      const cbRow = card.createDiv();
+      cbRow.setCssStyles({ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' });
+      const cb = cbRow.createEl('input', { type: 'checkbox' });
+      cb.checked = this.state[ei].on;
+      cb.addEventListener('change', () => { this.state[ei].on = cb.checked; });
+      cbRow.createSpan({ text: T.aiPolishReviewCheck });
+      const ta = card.createEl('textarea');
+      ta.value = this.state[ei].text;
+      ta.rows = 5;
+      ta.setCssStyles({ width: '100%' });
+      ta.addEventListener('input', () => { this.state[ei].text = ta.value; });
+    });
+
+    const buttons = contentEl.createDiv({ cls: 'modal-button-container' });
+    buttons.createEl('button', { text: T.aiTagReviewCancel }).addEventListener('click', () => this.finish(null));
+    buttons.createEl('button', { text: T.aiTagReviewConfirmLocal }).addEventListener('click', () => this.submit('local'));
+    buttons.createEl('button', { text: T.aiTagReviewConfirmPush, cls: 'mod-cta' }).addEventListener('click', () => this.submit('push'));
+  }
+
+  private submit(action: 'local' | 'push'): void {
+    const out = this.entries
+      .map((e, ei) => ({ index: e.index, memoId: e.memoId, text: this.state[ei].text, on: this.state[ei].on }))
+      .filter((x) => x.on && x.text.trim().length > 0)
+      .map((x) => ({ index: x.index, memoId: x.memoId, text: x.text }));
+    if (out.length === 0) { new Notice(T.aiNoChange); return; }
+    this.finish({ action, entries: out });
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+    if (!this.settled) { this.settled = true; this.resolve(null); }
+  }
+}
+
+/**
+ * Side panel "Memos AI": shows the session-only log of AI calls (full prompt,
+ * raw response, duration, model). Read-only display — never writes to notes.
+ * Each record has action buttons: retry / undo / push / (cancel while running).
+ * Also hosts the "AI: generate tags (current note)" entry picker: the memo
+ * entries of the active note's sync block, multi-selectable.
+ */
+class AiLogItemView extends ItemView {
+  private plugin: MemosSyncPlugin;
+  private onRunsChanged = () => this.render();
+  /** Selected entry indexes for the tag/polish generator (kept across re-renders). */
+  private tagSel = new Set<number>();
+  private tagSelFile = '';
+  private tagBusy = false;
+  private tagProgress = '';
+  /** Which prompt the prompt-manager shows: 'tags' (生成标签) or 'polish' (整理正文). */
+  private promptKind: 'tags' | 'polish' = 'tags';
+  /** Panel-only prompt overrides (不覆盖配置项) — lost when the panel is reopened. */
+  private promptDraft: { tags?: string; polish?: string } = {};
+  /** Whether the prompt <details> is expanded (default: folded). */
+  private promptOpen = false;
+  constructor(leaf: WorkspaceLeaf, plugin: MemosSyncPlugin) {
+    super(leaf);
+    this.plugin = plugin;
+  }
+  getViewType() { return VIEW_TYPE_AI_LOG; }
+  getDisplayText() { return T.aiPanelName; }
+  getIcon() { return 'sparkles'; }
+  async onOpen() {
+    // 重新打开面板 = 面板内的临时提示词清空（"不覆盖仅在当前面板保留直到下次再次打开"）。
+    this.promptDraft = {};
+    this.promptKind = 'tags';
+    this.promptOpen = false;
+    this.plugin.addAiRunsListener(this.onRunsChanged);
+    // Re-render when the active note changes so the tag entry list follows it.
+    this.registerEvent(this.app.workspace.on('active-leaf-change', () => { this.render(); }));
+    this.render();
+  }
+  async onClose() { this.plugin.removeAiRunsListener(this.onRunsChanged); }
+
+  private render(): void {
+    const root = this.contentEl;
+    root.empty();
+    root.addClass('memos-sync-ai-log');
+    const header = root.createDiv({ cls: 'memos-sync-ai-log-header' });
+    header.createEl('h3', { text: T.aiPanelName });
+    header.createEl('p', { text: T.aiPanelDesc, cls: 'setting-item-description' });
+
+    // ---- toolbar: 刷新 (re-read the note's memo list) / 清除调用记录 ----
+    const toolbar = root.createDiv({ cls: 'memos-sync-ai-toolbar' });
+    toolbar.setCssStyles({ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' });
+    toolbar.createEl('button', { text: T.aiPanelRefreshBtn }).addEventListener('click', () => { this.refreshMemos(); });
+    toolbar.createEl('button', { text: T.aiPanelClearRunsBtn }).addEventListener('click', () => { this.clearRuns(); });
+
+    // The tag/polish entry picker (async; fills its own host element).
+    root.createDiv({ cls: 'memos-sync-ai-tag-host' });
+    // 功能区：提示词管理 (prompt management)
+    root.createDiv({ cls: 'memos-sync-ai-prompt-host' });
+
+    if (this.plugin.aiRuns.length === 0) {
+      root.createDiv({ cls: 'setting-item-description', text: T.aiPanelEmpty });
+    } else {
+      // Newest first.
+      for (let i = this.plugin.aiRuns.length - 1; i >= 0; i--) {
+        this.renderRecord(root, this.plugin.aiRuns[i]);
+      }
+    }
+    void this.renderTagSection();
+    this.renderPromptAdmin();
+  }
+
+  /** 刷新：re-read the active note's memo entries (re-render the entry list). */
+  private refreshMemos(): void {
+    this.render();
+  }
+
+  /** 清除调用记录: drop every session AI call record. */
+  private clearRuns(): void {
+    const n = this.plugin.aiRuns.length;
+    this.plugin.clearAiRuns();
+    new Notice(T.aiPanelClearRunsDone(n));
+  }
+
+  // -----------------------------------------------------------------------
+  // 功能区 · 提示词管理（prompt management）
+  //  - <details> folded by default；展开后显示该功能的 system 提示词文本
+  //  - 可编辑：修改默认进「面板内临时提示词」(不覆盖，重开面板失效)
+  //  - 「覆盖配置项提示词」把文本写进 settings.ai.*Prompt
+  //  - 「回滚默认提示词」恢复内置默认
+  // -----------------------------------------------------------------------
+
+  /** The built-in default prompt for a task kind. */
+  private promptDefault(kind: 'tags' | 'polish'): string {
+    return defaultAiTaskPrompt(kind, LANG === 'zh' ? 'zh' : 'en');
+  }
+  /** The prompt from settings ('' when the user never overrode it). */
+  private promptConfigured(kind: 'tags' | 'polish'): string {
+    return (kind === 'tags' ? this.plugin.settings.ai.tagsPrompt : this.plugin.settings.ai.polishPrompt) || '';
+  }
+  /** The prompt the prompt-manager currently shows for `kind`. */
+  private promptEffective(kind: 'tags' | 'polish'): string {
+    const draft = this.promptDraft[kind];
+    if (typeof draft === 'string') return draft;
+    return this.promptConfigured(kind) || this.promptDefault(kind);
+  }
+  /** The system prompt override to send with the next batch call (undefined = settings default). */
+  private promptOverrideFor(kind: 'tags' | 'polish'): string | undefined {
+    const draft = this.promptDraft[kind];
+    if (typeof draft === 'string' && draft.trim().length > 0) return draft;
+    return undefined;
+  }
+
+  private renderPromptAdmin(): void {
+    const host = this.contentEl.querySelector('.memos-sync-ai-prompt-host') as HTMLElement | null;
+    if (!host) return;
+    host.empty();
+    const box = host.createDiv({ cls: 'memos-sync-ai-prompt-admin' });
+    box.createEl('h4', { text: T.aiPromptAdminTitle });
+
+    // kind tabs: 生成标签 提示词 / 整理正文 提示词
+    const tabs = box.createDiv({ cls: 'memos-sync-ai-prompt-tabs' });
+    tabs.setCssStyles({ display: 'flex', gap: '6px', marginBottom: '4px' });
+    const mkTab = (kind: 'tags' | 'polish', label: string) => {
+      const b = tabs.createEl('button', { text: label });
+      if (this.promptKind === kind) b.addClass('mod-cta');
+      b.addEventListener('click', () => { this.promptKind = kind; this.renderPromptAdmin(); });
+    };
+    mkTab('tags', T.aiPromptKindTags);
+    mkTab('polish', T.aiPromptKindPolish);
+
+    const kind = this.promptKind;
+    const value = this.promptEffective(kind);
+
+    box.createDiv({ cls: 'setting-item-description', text: T.aiPromptAdminDesc });
+
+    // <details> — 默认折叠
+    const details = box.createEl('details', { cls: 'memos-sync-ai-prompt-details' });
+    if (this.promptOpen) details.setAttr('open', '');
+    details.addEventListener('toggle', () => { this.promptOpen = (details as HTMLDetailsElement).open; });
+    details.createEl('summary', { text: this.promptOpen ? T.aiPromptAdminToggleHide : T.aiPromptAdminToggleShow });
+
+    const ta = details.createEl('textarea', { cls: 'memos-sync-ai-prompt-textarea' });
+    ta.value = value;
+    ta.rows = 8;
+    ta.setCssStyles({ width: '100%', marginTop: '4px' });
+    ta.addEventListener('input', () => {
+      // Editing keeps the prompt in the panel-only draft (不覆盖配置项).
+      this.promptDraft[kind] = ta.value;
+    });
+
+    const note = details.createDiv({ cls: 'setting-item-description' });
+    const paintNote = () => {
+      const draftNow = typeof this.promptDraft[kind] === 'string';
+      const confNow = this.promptConfigured(kind).length > 0;
+      note.setText(draftNow ? T.aiPromptAdminSessionNote : (confNow ? T.aiPromptAdminCustomNote : T.aiPromptAdminDefaultNote));
+    };
+    paintNote();
+    ta.addEventListener('input', paintNote);
+
+    const btns = details.createDiv({ cls: 'memos-sync-ai-prompt-btns' });
+    btns.setCssStyles({ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' });
+    btns.createEl('button', { text: T.aiPromptAdminOverrideBtn, cls: 'mod-cta' }).addEventListener('click', async () => {
+      const text = ta.value;
+      if (kind === 'tags') this.plugin.settings.ai.tagsPrompt = text;
+      else this.plugin.settings.ai.polishPrompt = text;
+      delete this.promptDraft[kind];
+      await this.plugin.saveSettings();
+      new Notice(T.aiPromptAdminOverrideDone);
+      this.renderPromptAdmin();
+    });
+    btns.createEl('button', { text: T.aiPromptAdminResetBtn }).addEventListener('click', async () => {
+      if (kind === 'tags') this.plugin.settings.ai.tagsPrompt = '';
+      else this.plugin.settings.ai.polishPrompt = '';
+      delete this.promptDraft[kind];
+      await this.plugin.saveSettings();
+      new Notice(T.aiPromptAdminResetDone);
+      this.renderPromptAdmin();
+    });
+  }
+
+  /** Build the "AI: generate tags (current note)" block: a checkbox per memo entry. */
+  private async renderTagSection(): Promise<void> {
+    const host = this.contentEl.querySelector('.memos-sync-ai-tag-host') as HTMLElement | null;
+    if (!host) return;
+    host.empty();
+    const box = host.createDiv({ cls: 'memos-sync-ai-tag-section' });
+    box.createEl('h4', { text: T.aiTagSectionTitle });
+    box.createDiv({ cls: 'setting-item-description', text: T.aiTagSectionHint });
+
+    const file = this.plugin.aiTagNoteFile();
+    if (!file) {
+      box.createDiv({ cls: 'setting-item-description', text: T.aiTagSectionNone });
+      return;
+    }
+    if (this.tagSelFile !== file.path) { this.tagSelFile = file.path; this.tagSel = new Set<number>(); }
+
+    const entries = await this.plugin.aiTagEntriesFor(file);
+    // A render may have replaced the host while we awaited -> abort this stale draw.
+    if (this.contentEl.querySelector('.memos-sync-ai-tag-host') !== host) return;
+    if (entries.length === 0) {
+      box.createDiv({ cls: 'setting-item-description', text: T.aiTagSectionNone });
+      return;
+    }
+
+    const ctrlRow = box.createDiv({ cls: 'memos-sync-ai-tag-controls' });
+    ctrlRow.setCssStyles({ display: 'flex', gap: '6px', marginBottom: '6px', flexWrap: 'wrap' });
+    ctrlRow.createEl('button', { text: T.aiTagSelectAll }).addEventListener('click', () => {
+      this.tagSel = new Set(entries.map((e) => e.index)); this.render();
+    });
+    ctrlRow.createEl('button', { text: T.aiTagSelectNone }).addEventListener('click', () => {
+      this.tagSel = new Set<number>(); this.render();
+    });
+    const genBtn = ctrlRow.createEl('button', { text: T.aiTagGenerateBtn(this.tagSel.size), cls: 'mod-cta' });
+    genBtn.disabled = this.tagSel.size === 0 || this.tagBusy;
+    genBtn.addEventListener('click', () => { this.promptKind = 'tags'; void this.startTagGeneration(file); });
+    // 整理正文（批量）— same multi-select, concurrent, then a review modal.
+    const polishBtn = ctrlRow.createEl('button', { text: T.aiPolishBtn(this.tagSel.size) });
+    polishBtn.disabled = this.tagSel.size === 0 || this.tagBusy;
+    polishBtn.addEventListener('click', () => { this.promptKind = 'polish'; void this.startPolishGeneration(file); });
+
+    if (this.tagBusy) {
+      box.createDiv({ cls: 'memos-sync-ai-tag-progress setting-item-description', text: this.tagProgress || T.aiTagGenerating(0, this.tagSel.size) });
+    }
+
+    const list = box.createDiv({ cls: 'memos-sync-ai-tag-list' });
+    list.setCssStyles({ maxHeight: '30vh', overflowY: 'auto', marginTop: '6px' });
+    for (const e of entries) {
+      const row = list.createDiv({ cls: 'memos-sync-ai-tag-entry' });
+      row.setCssStyles({ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 0', borderBottom: '1px solid var(--background-modifier-border)' });
+      const cb = row.createEl('input', { type: 'checkbox' });
+      cb.checked = this.tagSel.has(e.index);
+      cb.addEventListener('change', () => {
+        if (cb.checked) this.tagSel.add(e.index); else this.tagSel.delete(e.index);
+        genBtn.setText(T.aiTagGenerateBtn(this.tagSel.size));
+        genBtn.disabled = this.tagSel.size === 0 || this.tagBusy;
+        polishBtn.setText(T.aiPolishBtn(this.tagSel.size));
+        polishBtn.disabled = this.tagSel.size === 0 || this.tagBusy;
+      });
+      const label = row.createSpan({ cls: 'memos-sync-ai-tag-entry-label' });
+      label.setText(`${e.timeStr || '—'} · ${e.preview}`);
+      label.setCssStyles({ flex: '1', overflow: 'hidden', textOverflow: 'ellipsis' });
+      if (e.memoId) {
+        const idEl = row.createSpan({ cls: 'memos-sync-ai-tag-entry-id' });
+        idEl.setText(e.memoId);
+        idEl.setCssStyles({ fontSize: '0.78em', color: 'var(--text-muted)' });
+      }
+    }
+  }
+
+  /** Run the concurrent tag generation for the selected entries. */
+  private async startTagGeneration(file: TFile): Promise<void> {
+    if (this.tagBusy) return;
+    if (this.tagSel.size === 0) { new Notice(T.aiTagNeedSelect); return; }
+    this.tagBusy = true;
+    this.tagProgress = T.aiTagGenerating(0, this.tagSel.size);
+    this.render();
+    try {
+      await this.plugin.generateTagsForEntries(file, Array.from(this.tagSel), (d, t) => {
+        this.tagProgress = T.aiTagGenerating(d, t);
+        const el = this.contentEl.querySelector('.memos-sync-ai-tag-progress') as HTMLElement | null;
+        if (el) el.setText(this.tagProgress);
+      }, this.promptOverrideFor('tags'));
+    } finally {
+      this.tagBusy = false; this.tagProgress = '';
+      this.render();
+    }
+  }
+
+  /** Run the concurrent "整理正文" (polish) batch for the selected entries. */
+  private async startPolishGeneration(file: TFile): Promise<void> {
+    if (this.tagBusy) return;
+    if (this.tagSel.size === 0) { new Notice(T.aiTagNeedSelect); return; }
+    this.tagBusy = true;
+    this.tagProgress = T.aiPolishGenerating(0, this.tagSel.size);
+    this.render();
+    try {
+      await this.plugin.generatePolishForEntries(file, Array.from(this.tagSel), (d, t) => {
+        this.tagProgress = T.aiPolishGenerating(d, t);
+        const el = this.contentEl.querySelector('.memos-sync-ai-tag-progress') as HTMLElement | null;
+        if (el) el.setText(this.tagProgress);
+      }, this.promptOverrideFor('polish'));
+    } finally {
+      this.tagBusy = false; this.tagProgress = '';
+      this.render();
+    }
+  }
+
+  private renderRecord(root: HTMLElement, rec: AiRunRecord): void {
+    const card = root.createDiv({ cls: 'memos-sync-ai-log-card' });
+    card.setCssStyles({
+      border: '1px solid var(--background-modifier-border)', borderRadius: '8px',
+      padding: '10px 12px', marginBottom: '10px', background: 'var(--background-primary)',
+    });
+
+    // ---- header row: status badge + kind/time ... model/duration ----
+    const head = card.createDiv();
+    head.setCssStyles({ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' });
+    const badge = head.createSpan();
+    badge.setCssStyles({
+      padding: '2px 8px', borderRadius: '999px', fontSize: '0.78em', fontWeight: '600',
+      background: rec.status === 'done' ? 'rgba(76,175,80,0.15)' : rec.status === 'running' ? 'rgba(33,150,243,0.15)'
+        : rec.status === 'cancelled' ? 'rgba(150,150,150,0.15)' : 'rgba(244,67,54,0.15)',
+      color: rec.status === 'done' ? '#3a9d42' : rec.status === 'running' ? '#1e88e5'
+        : rec.status === 'cancelled' ? '#888' : '#d32f2f',
+    });
+    badge.setText(this.statusBadge(rec));
+    const title = head.createSpan();
+    title.setText(`${this.kindLabel(rec.kind)} · ${rec.entryTime || '—'}`);
+    title.setCssStyles({ fontWeight: '600', flex: '1' });
+    const meta = head.createSpan();
+    meta.setText(this.plugin.aiRunSummaryText(rec));
+    meta.setCssStyles({ fontSize: '0.8em', color: 'var(--text-muted)' });
+
+    if (rec.error) {
+      card.createDiv({ cls: 'setting-item-description', text: rec.error }).setCssStyles({ color: 'var(--text-error)' });
+    }
+
+    // ---- AI RESPONSE: prominent block (not collapsed) ----
+    const respWrap = card.createDiv();
+    respWrap.setCssStyles({ marginTop: '6px' });
+    respWrap.createDiv({ text: T.aiPanelResponseLabel, cls: 'setting-item-description' })
+      .setCssStyles({ fontSize: '0.78em', marginBottom: '2px' });
+    const respBox = respWrap.createDiv();
+    respBox.setCssStyles({
+      background: 'var(--background-secondary)', borderLeft: '3px solid var(--interactive-accent)',
+      borderRadius: '4px', padding: '6px 8px', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+      fontFamily: 'var(--font-monospace)', fontSize: '0.92em',
+      color: rec.response ? 'var(--text-normal)' : 'var(--text-faint)',
+    });
+    respBox.setText(rec.response || (rec.status === 'running' ? T.aiPanelRunning : T.aiPanelNoResponse));
+
+    // ---- collapsible prompt (system + user) ----
+    const details = card.createEl('details');
+    details.setCssStyles({ marginTop: '6px' });
+    details.createEl('summary', { text: T.aiPanelShowDetails });
+    details.createDiv({ cls: 'setting-item-description', text: T.aiPanelPromptLabel }).setCssStyles({ marginTop: '6px' });
+    const preSys = details.createEl('pre');
+    preSys.setText(rec.systemPrompt || '');
+    preSys.setCssStyles({ whiteSpace: 'pre-wrap', maxHeight: '220px', overflow: 'auto', fontSize: '0.85em' });
+    details.createDiv({ cls: 'setting-item-description', text: T.aiPanelUserLabel });
+    const preUser = details.createEl('pre');
+    preUser.setText(rec.userPrompt || '');
+    preUser.setCssStyles({ whiteSpace: 'pre-wrap', maxHeight: '220px', overflow: 'auto', fontSize: '0.85em' });
+
+    // ---- action buttons ----
+    const btns = card.createDiv({ cls: 'memos-sync-ai-log-actions' });
+    btns.setCssStyles({ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' });
+    if (rec.status === 'running') {
+      btns.createEl('button', { text: T.aiPanelCancel }).addEventListener('click', () => { this.plugin.cancelAiRun(); });
+    }
+    if (rec.status === 'done') {
+      if (rec.written) btns.createEl('button', { text: T.aiPanelUndo }).addEventListener('click', () => { void this.plugin.undoAiRun(rec); });
+      btns.createEl('button', { text: T.aiPanelRetry }).addEventListener('click', () => { void this.plugin.retryAiRun(rec); });
+      if (rec.written) btns.createEl('button', { text: T.aiPanelPush, cls: 'mod-cta' }).addEventListener('click', () => { void this.plugin.pushAfterAiRun(rec); });
+    }
+    if (rec.status === 'failed' || rec.status === 'cancelled') {
+      btns.createEl('button', { text: T.aiPanelRetry }).addEventListener('click', () => { void this.plugin.retryAiRun(rec); });
+    }
+  }
+
+  private statusBadge(rec: AiRunRecord): string {
+    if (rec.status === 'running') return T.aiStatusRunning;
+    if (rec.status === 'done') return rec.written ? T.aiStatusDoneWritten : T.aiStatusDone;
+    if (rec.status === 'cancelled') return T.aiStatusCancelled;
+    return T.aiStatusFailed;
+  }
+
+  private kindLabel(kind: AiRunRecord['kind']): string {
+    if (kind === 'tags') return T.aiTaskLabelTags;
+    if (kind === 'both') return T.aiTaskLabelBoth;
+    return T.aiTaskLabelPolish;
+  }
+}
+
 // ---------------------------------------------------------------------------
 
 export default class MemosSyncPlugin extends Plugin {
@@ -866,6 +2113,23 @@ export default class MemosSyncPlugin extends Plugin {
    */
   active: MemosAccount;
   private intervalId: number | null = null;
+  /** B+C sync baseline: memoId -> { hash, remoteUpdated }. Loaded/persisted per account. */
+  private baselineByMemo = new Map<string, { hash: string; remoteUpdated: number }>();
+  /** Per-account runtime sync state (cursor, last sync day, ignored/known ids). Sidecar-backed. */
+  private cursor = 0;
+  private lastSyncDay = '';
+  private ignoredIds = new Set<string>();
+  private knownIds = new Set<string>();
+  /** Serialises AI tasks: only ONE ai request may run at a time. */
+  private aiBusy = false;
+  /** Session-only AI run log (shown in the "Memos AI" side panel, never written to notes). */
+  readonly aiRuns: AiRunRecord[] = [];
+  /** Set when the user clicks Cancel on the running AI task (the result is then discarded). */
+  private aiCancel = false;
+  /** Status-bar element (⏳/✔/🔒). */
+  private aiStatusBar: HTMLElement | null = null;
+  /** Latest AI-record change listener (the side panel subscribes). */
+  private aiRunsListeners: Array<() => void> = [];
   /** Session cache: local file version -> uploaded Memos attachment name. */
   private attachmentUploadCache = new Map<string, string>();
   /** Last upload error detail (for diagnostics). */
@@ -916,8 +2180,23 @@ export default class MemosSyncPlugin extends Plugin {
       id: 'sync-memos-now',
       name: T.cmdSyncNow,
       callback: async () => {
-        await this.syncMemos(true);
+        await this.syncMemos(true, 'smart');
       }
+    });
+    this.addCommand({
+      id: 'sync-incremental',
+      name: T.cmdSyncIncremental,
+      callback: async () => { await this.syncMemos(true, 'incremental'); }
+    });
+    this.addCommand({
+      id: 'sync-force',
+      name: T.cmdSyncForce,
+      callback: async () => { await this.syncMemos(true, 'force'); }
+    });
+    this.addCommand({
+      id: 'sync-cancel',
+      name: T.cmdSyncCancel,
+      callback: () => { this.cancelSync(); }
     });
     // Sync every enabled account, one after another through the queue.
     this.addCommand({
@@ -931,6 +2210,16 @@ export default class MemosSyncPlugin extends Plugin {
       id: 'diag-api',
       name: T.cmdDiag,
       callback: async () => { await this.runApiDiagnostics(); }
+    });
+    this.addCommand({
+      id: 'ai-tidy-current',
+      name: T.cmdAiTidy,
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || file.extension !== 'md') return false;
+        if (!checking) void this.aiTidyActiveFile(file);
+        return true;
+      }
     });
 
     // --- Single file commands (forward = pull, reverse = push) ---
@@ -987,15 +2276,27 @@ export default class MemosSyncPlugin extends Plugin {
     );
 
     this.addSettingTab(new MemosSyncSettingTab(this.app, this));
+    if (typeof this.registerView === 'function') {
+      this.registerView(VIEW_TYPE_AI_LOG, (leaf) => new AiLogItemView(leaf, this));
+    }
+    this.addCommand({
+      id: 'ai-open-panel',
+      name: T.cmdAiPanel,
+      callback: () => { void this.openAiLogPanel(); }
+    });
+    // Status-bar indicator (lightweight "⏳/✔/🔒" while AI runs).
+    try { this.aiStatusBar = this.addStatusBarItem(); this.aiStatusBar.setText('AI'); } catch { /* ignore */ }
 
     if (this.settings.syncOnStartup) {
-      window.setTimeout(() => { void this.syncAllAccounts(); }, 4000);
+      const delayMs = Math.max(0, (this.settings.startupSyncDelaySec || 0) * 1000);
+      window.setTimeout(() => { void this.startupSync(); }, delayMs);
     }
     this.setupAutoSyncInterval();
   }
 
   onunload() {
     if (this.intervalId !== null) window.clearInterval(this.intervalId);
+    try { this.app.workspace.detachLeavesOfType(VIEW_TYPE_AI_LOG); } catch { /* ignore */ }
   }
 
   setupAutoSyncInterval() {
@@ -1008,6 +2309,27 @@ export default class MemosSyncPlugin extends Plugin {
         void this.syncAllAccounts();
       }, this.settings.autoSyncInterval * 60 * 1000);
       this.registerInterval(this.intervalId);
+    }
+  }
+  /**
+   * F9: automatic startup sync. Honours 'skip if synced today' per account so a
+   * same-day restart doesn't re-pull everything; respects the startup delay set
+   * by the caller. Runs eligible accounts sequentially through the queue.
+   */
+  private async startupSync(): Promise<void> {
+    const now = Math.floor(Date.now() / 1000);
+    const enabled = this.enabledAccounts();
+    // Read each account's own last-sync day from its sidecar (this runs outside
+    // withAccount, so the in-memory current-account state does not apply).
+    const eligible: MemosAccount[] = [];
+    for (const acc of enabled) {
+      const state = { lastSyncDayByAccount: { [acc.id]: await this.readLastSyncDay(acc.id) } };
+      if (shouldAutoSyncOnStartup(now, acc.id, state, this.settings.skipIfSyncedToday)) eligible.push(acc);
+    }
+    if (eligible.length === 0) return;
+    for (const acc of eligible) {
+      if (!(acc.primaryUrl.trim() || acc.fallbackUrl.trim()) || !this.getAccessToken()) continue;
+      await this.enqueue(acc, 'sync', async () => { await this.doSyncMemos(acc, false, 'smart'); });
     }
   }
 
@@ -1030,6 +2352,7 @@ export default class MemosSyncPlugin extends Plugin {
     if (raw.schemaVersion !== 2 || !Array.isArray(raw.accounts)) {
       const legacy = raw;
       const migrated: MemosSyncSettings = {
+        ...DEFAULT_SETTINGS,
         schemaVersion: 2,
         accounts: [],
         startMarker: globalStart,
@@ -1058,17 +2381,29 @@ export default class MemosSyncPlugin extends Plugin {
       await this.saveSettings();
     } else {
       this.settings = {
+        ...DEFAULT_SETTINGS,
         schemaVersion: 2,
         accounts: rawAccounts.map((a) => this.normalizeAccount(a as Partial<MemosAccount>)),
         startMarker: globalStart,
         endMarker: globalEnd,
         syncOnStartup: typeof raw.syncOnStartup === 'boolean' ? raw.syncOnStartup : DEFAULT_SETTINGS.syncOnStartup,
         autoSyncInterval: typeof raw.autoSyncInterval === 'number' ? raw.autoSyncInterval : DEFAULT_SETTINGS.autoSyncInterval,
-        debugLog: typeof raw.debugLog === 'boolean' ? raw.debugLog : DEFAULT_SETTINGS.debugLog
+        debugLog: typeof raw.debugLog === 'boolean' ? raw.debugLog : DEFAULT_SETTINGS.debugLog,
+        skipIfSyncedToday: typeof raw.skipIfSyncedToday === 'boolean' ? raw.skipIfSyncedToday : DEFAULT_SETTINGS.skipIfSyncedToday,
+        startupSyncDelaySec: typeof raw.startupSyncDelaySec === 'number' ? raw.startupSyncDelaySec : DEFAULT_SETTINGS.startupSyncDelaySec,
+        ai: this.normalizeAiSettings(raw.ai),
+        cleanupBackupsDays: typeof raw.cleanupBackupsDays === 'number' ? raw.cleanupBackupsDays : DEFAULT_SETTINGS.cleanupBackupsDays
       };
     }
     // Ensure a projection exists so code touching this.active never sees undefined.
     this.active = this.settings.accounts[0] || newAccount(T.defaultAccountName);
+  }
+  /** Normalise the stored AI settings: fill defaults and coerce the prompt fields. */
+  private normalizeAiSettings(rawAi: unknown): AiSettings {
+    const merged = { ...DEFAULT_SETTINGS.ai, ...((rawAi && typeof rawAi === 'object') ? rawAi as Partial<AiSettings> : {}) };
+    if (typeof merged.polishPrompt !== 'string') merged.polishPrompt = '';
+    if (typeof merged.tagsPrompt !== 'string') merged.tagsPrompt = '';
+    return merged;
   }
 
   /** Fill any missing fields on an account loaded from disk (forward-compat). */
@@ -1141,6 +2476,126 @@ export default class MemosSyncPlugin extends Plugin {
     }
   }
 
+  // ----- B+C sync baseline: persisted to its own sidecar file, per account -----
+  /** Path of the per-account baseline sidecar (kept OUT of data.json). */
+  private baselineFile(accountId?: string): string {
+    const dir = this.manifest.dir || `.obsidian/plugins/${this.manifest.id}`;
+    const suffix = accountId ? `.${accountId}` : '';
+    return `${dir}/sync-baseline${suffix}.json`;
+  }
+
+  /**
+   * Load the active account's runtime sidecar: the B+C baseline plus the
+   * cursor / last-sync-day / ignored / known id sets. Kept OUT of data.json so
+   * settings stay lean and each account's transient state is isolated.
+   */
+  private async loadBaseline(accountId?: string): Promise<void> {
+    this.baselineByMemo = new Map();
+    this.cursor = 0;
+    this.lastSyncDay = '';
+    this.ignoredIds = new Set();
+    this.knownIds = new Set();
+    try {
+      const path = this.baselineFile(accountId);
+      if (!(await this.app.vault.adapter.exists(path))) return;
+      const raw = JSON.parse(await this.app.vault.adapter.read(path)) as {
+        baseline?: Record<string, { hash?: string; remoteUpdated?: number }>;
+        cursor?: number;
+        lastSyncDay?: string;
+        ignored?: string[];
+        known?: string[];
+      };
+      for (const [id, v] of Object.entries(raw.baseline || {})) {
+        if (v && typeof v.hash === 'string') this.baselineByMemo.set(id, { hash: v.hash, remoteUpdated: typeof v.remoteUpdated === 'number' ? v.remoteUpdated : 0 });
+      }
+      this.cursor = typeof raw.cursor === 'number' ? raw.cursor : 0;
+      this.lastSyncDay = typeof raw.lastSyncDay === 'string' ? raw.lastSyncDay : '';
+      this.ignoredIds = new Set(Array.isArray(raw.ignored) ? raw.ignored : []);
+      this.knownIds = new Set(Array.isArray(raw.known) ? raw.known : []);
+    } catch {
+      // A missing/unreadable sidecar just starts empty.
+    }
+  }
+
+  /** Persist the active account's runtime state (baseline + cursor + ids) to its sidecar. */
+  private async persistBaseline(): Promise<void> {
+    try {
+      const path = this.baselineFile(this.active ? this.active.id : undefined);
+      const baseline: Record<string, { hash: string; remoteUpdated: number }> = {};
+      for (const [id, v] of this.baselineByMemo) baseline[id] = v;
+      const payload = {
+        baseline,
+        cursor: this.cursor,
+        lastSyncDay: this.lastSyncDay,
+        ignored: Array.from(this.ignoredIds),
+        known: Array.from(this.knownIds),
+      };
+      await this.app.vault.adapter.write(path, JSON.stringify(payload, null, 0));
+    } catch {
+      // A failed persist only means the next run re-establishes the state.
+    }
+  }
+
+  /** Read just the last-sync day of a given account from its sidecar (0 file reads). */
+  private async readLastSyncDay(accountId: string): Promise<string> {
+    try {
+      const path = this.baselineFile(accountId);
+      if (!(await this.app.vault.adapter.exists(path))) return '';
+      const raw = JSON.parse(await this.app.vault.adapter.read(path)) as { lastSyncDay?: string };
+      return typeof raw.lastSyncDay === 'string' ? raw.lastSyncDay : '';
+    } catch { return ''; }
+  }
+
+  /**
+   * Every `%%memos-id:<id>%%` marker found in the notes of the active account's
+   * target folder. Used to tell which baselined memos still have a local copy:
+   * a baseline id that is NOT in this set means its local note (or entry) was
+   * deleted, so the next sync must re-pull it despite the incremental cursor.
+   */
+  private async presentLocalMemoIds(acc: MemosAccount): Promise<Set<string>> {
+    const out = new Set<string>();
+    // Same fallback folder as buildNotePath (targetFolder || 'Memos').
+    const folder = normalizePath((acc.targetFolder || 'Memos').trim() || 'Memos');
+    const owned = (p: string) => p === folder || p.startsWith(folder + '/');
+    const files = this.app.vault.getMarkdownFiles
+      ? this.app.vault.getMarkdownFiles()
+      : this.app.vault.getFiles();
+    for (const f of files) {
+      if (!owned(normalizePath(f.path))) continue;
+      try {
+        const text = await this.app.vault.cachedRead(f);
+        for (const id of extractMemoIds(text)) out.add(id);
+      } catch { /* unreadable file: treat as not present */ }
+    }
+    return out;
+  }
+  /** Total ignored (locally-deleted) memo ids across every account's sidecar. */
+  async countIgnoredAll(): Promise<number> {
+    let total = 0;
+    for (const acc of this.settings.accounts) {
+      try {
+        const path = this.baselineFile(acc.id);
+        if (!(await this.app.vault.adapter.exists(path))) continue;
+        const raw = JSON.parse(await this.app.vault.adapter.read(path)) as { ignored?: string[] };
+        if (Array.isArray(raw.ignored)) total += raw.ignored.length;
+      } catch { /* ignore */ }
+    }
+    return total;
+  }
+
+  /** Clear the ignored (locally-deleted) set for every account sidecar. */
+  async clearIgnoredAll(): Promise<void> {
+    for (const acc of this.settings.accounts) {
+      try {
+        const path = this.baselineFile(acc.id);
+        if (!(await this.app.vault.adapter.exists(path))) continue;
+        const raw = JSON.parse(await this.app.vault.adapter.read(path)) as Record<string, unknown>;
+        raw.ignored = [];
+        await this.app.vault.adapter.write(path, JSON.stringify(raw, null, 0));
+      } catch { /* ignore */ }
+    }
+  }
+
   // -----------------------------------------------------------------------
   // Account resolution + serial task queue.
   // -----------------------------------------------------------------------
@@ -1155,16 +2610,23 @@ export default class MemosSyncPlugin extends Plugin {
     const prevActive = this.active;
     const prevByPath = this.attachmentByPath;
     const prevByNameSize = this.attachmentByNameSize;
+    const prevBaseline = this.baselineByMemo;
+    const prevCursor = this.cursor, prevDay = this.lastSyncDay;
+    const prevIgnored = this.ignoredIds, prevKnown = this.knownIds;
     this.active = acc;
     await this.loadAttachmentMap(acc.id);
-    // Persist the (possibly swapped) map back under the account that owned it
-    // before we switch away is handled by callers writing via persistAttachmentMap.
+    await this.loadBaseline(acc.id);
+    // Persist the (possibly swapped) maps back under the account that owned them
+    // before we switch away is handled by callers (persistAttachmentMap/persistBaseline).
     try {
       return await task();
     } finally {
       this.active = prevActive;
       this.attachmentByPath = prevByPath;
       this.attachmentByNameSize = prevByNameSize;
+      this.baselineByMemo = prevBaseline;
+      this.cursor = prevCursor; this.lastSyncDay = prevDay;
+      this.ignoredIds = prevIgnored; this.knownIds = prevKnown;
     }
   }
 
@@ -1219,8 +2681,6 @@ export default class MemosSyncPlugin extends Plugin {
     }
   }
 
-  /** True while any queued/running operation exists. */
-  isBusy(): boolean { return this.isSyncing || this.pendingQueue.length > 0; }
 
   /**
    * Determine which enabled account a file belongs to, by longest targetFolder
@@ -1308,6 +2768,28 @@ export default class MemosSyncPlugin extends Plugin {
     if (byPath) return byPath;
     const key = await this.contentKey(f);
     return (key && this.attachmentByNameSize.get(key)) || null;
+  }
+
+  /**
+   * Reverse lookup: a local file path already recorded for this attachment uid.
+   * Prefers a path the content already references by basename (the user's own
+   * image) over a previously downloaded uid-suffixed copy.
+   */
+  private localPathForUid(attName: string, content = ''): string | null {
+    const uid = attName.indexOf('/') >= 0 ? (attName.split('/').pop() as string) : attName;
+    const candidates: { path: string; base: string }[] = [];
+    for (const [path, name] of this.attachmentByPath) {
+      const n = name.indexOf('/') >= 0 ? (name.split('/').pop() as string) : name;
+      if (n !== uid) continue;
+      if (!(this.app.vault.getAbstractFileByPath(path) instanceof TFile)) continue;
+      candidates.push({ path, base: path.split('/').pop() || path });
+    }
+    return corePickReusePath(candidates, content);
+  }
+
+  /** True when the markdown content already embeds/links a file with this basename. */
+  private contentLinksToBasename(content: string, base: string): boolean {
+    return coreContentLinksToBasename(content, base);
   }
 
   /** Record the local file -> Memos attachment mapping (both keys) and persist. */
@@ -1626,7 +3108,7 @@ export default class MemosSyncPlugin extends Plugin {
     const summary = out.join('\n');
     const flavorLabel = acc.apiFlavor + (acc.apiFlavor === 'auto' ? ' (resolved=' + (acc.apiFlavorResolved || '?') + ')' : '');
     console.debug('[MemosSync] diagnostics "' + acc.name + '" flavor=' + flavorLabel + '\n' + summary);
-    new Notice('【' + acc.name + '】诊断（当前 API 版本=' + flavorLabel + '）：\n' + summary, 20000);
+    new Notice(T.diagNotice(acc.name, flavorLabel, summary), 20000);
   }
   async fetchMemosFromServer(): Promise<{ memos: MemoItem[]; baseUrl: string }> {
     const urls = this.activeBaseUrls();
@@ -1683,37 +3165,6 @@ export default class MemosSyncPlugin extends Plugin {
     return all;
   }
 
-  async downloadAttachment(baseUrl: string, item: MemoAttachment): Promise<string> {
-    const name = item.name || '';
-    const filename = item.filename || 'attachment.bin';
-    const resId = name.includes('/') ? name.split('/').pop() || 'file' : 'file';
-    const safeName = `memos_${resId}_${filename}`;
-    const targetPath = normalizePath(`${this.active.attachmentsFolder}/${safeName}`);
-
-    if (this.app.vault.getAbstractFileByPath(targetPath)) return `![[${safeName}]]`;
-
-    await this.ensureFolder(this.active.attachmentsFolder);
-    const headers = { Authorization: `Bearer ${this.getAccessToken()}` };
-    const encoded = encodeURIComponent(filename);
-    const candidates = [
-      `${baseUrl}/file/${name}/${encoded}`,
-      `${baseUrl}/api/file/${name}/${encoded}`,
-      `${baseUrl}/o/r/${resId}/${encoded}`
-    ];
-
-    for (const url of candidates) {
-      try {
-        const res = await this.apiRequest({ url, method: 'GET', headers });
-        if (res.status >= 200 && res.status < 300 && res.arrayBuffer) {
-          await this.app.vault.createBinary(targetPath, res.arrayBuffer);
-          return `![[${safeName}]]`;
-        }
-      } catch {
-        continue;
-      }
-    }
-    return '';
-  }
   /**
    * Localize a memo for the note. Downloads every attachment into the
    * attachments folder (original filename, reuse if present) and records the
@@ -1736,6 +3187,16 @@ export default class MemosSyncPlugin extends Plugin {
       // downloaded once and REUSED for the second uid — collapsing two distinct
       // images into one. Disambiguate with a short uid suffix so distinct uids
       // always map to distinct local files.
+      // Reuse a LOCAL file we previously uploaded for this same uid (reverse of
+      // path->uid). Prevents pull from downloading a SECOND copy of an image the
+      // vault already has (annex/file.png vs annex/file-<uid8>.png) — a duplicate
+      // that otherwise surfaces as a hidden 📎 link.
+      const reusedPath = this.localPathForUid(`attachments/${uid}`, content);
+      const reusedTf = reusedPath ? this.app.vault.getAbstractFileByPath(reusedPath) : null;
+      if (reusedTf instanceof TFile) {
+        uidToPath.set(uid, reusedTf.path);
+        continue;
+      }
       const safeName = localAttachmentName(filename, uid);
       const targetPath = normalizePath(`${this.active.attachmentsFolder}/${safeName}`);
       if (!this.app.vault.getAbstractFileByPath(targetPath)) {
@@ -1774,6 +3235,8 @@ export default class MemosSyncPlugin extends Plugin {
     for (const [uid, attPath] of uidToPath) {
       if (referenced.has(uid)) continue;
       const base = attPath.split("/").pop() || attPath;
+      // Already embedded inline in the content by path (user's own copy) -> skip.
+      if (this.contentLinksToBasename(content, base)) continue;
       extra.push(`- 📎 [[${base}]]`);
     }
     return { content: newContent, extra };
@@ -2063,7 +3526,7 @@ export default class MemosSyncPlugin extends Plugin {
     }
     if (stats.found > 0) {
       if (stats.failed > 0) {
-        new Notice(`附件处理异常：识别 ${stats.found}，上传 ${stats.uploaded}，复用 ${stats.reused}，失败 ${stats.failed}` + (this.lastUploadError ? ` | ${this.lastUploadError}` : ""), 10000);
+        new Notice(T.attachmentDiagNotice(stats.found, stats.uploaded, stats.reused, stats.failed, this.lastUploadError || ''), 10000);
       }
     }
     return { noteContent, memoContent, attachmentNames, newlyUploaded };
@@ -2083,6 +3546,14 @@ export default class MemosSyncPlugin extends Plugin {
 
   private idComment(id: string): string {
     return coreIdComment(id);
+  }
+
+  /** The memo's last-update instant (epoch seconds); 0 when the server omits it. */
+  private memoUpdatedEpoch(m: MemoItem): number {
+    const raw = m.updateTime || m.createTime || m.displayTime;
+    if (raw === undefined || raw === null) return 0;
+    const dt = typeof raw === 'string' ? new Date(raw) : new Date(Number(raw) * 1000);
+    return isNaN(dt.getTime()) ? 0 : Math.floor(dt.getTime() / 1000);
   }
 
   /** Hidden comment recording the attachment names linked to this entry. */
@@ -2112,31 +3583,802 @@ export default class MemosSyncPlugin extends Plugin {
     return coreBuildMemoBlock(items, this.startTag, this.endTag);
   }
 
-  /**
-   * Upsert the sync block into the note at filePath. Preserves any user
-   * content outside the markers. Returns true when the file was written.
-   */
-  async upsertNoteBlock(filePath: string, dateStr: string, wrappedBlock: string): Promise<boolean> {
-    const existing = this.app.vault.getAbstractFileByPath(filePath);
-    const startTag = this.startTag;
-    const endTag = this.endTag;
+  /** F3: current run's cancel token (null when idle). Set by doSyncMemos. */
+  private currentCancelToken: CancelToken | null = null;
 
+  /** F3: cancel the running sync, if any. */
+  cancelSync(): void {
+    if (this.currentCancelToken) { this.currentCancelToken.cancel(); new Notice(T.noticeSyncCancelling); }
+  }
+
+  /** F3: a reusable progress Notice with a running i/n counter. */
+  private makeProgressNotice(accountName: string): { update: (done: number, total: number) => void; hide: () => void } {
+    const notice = new Notice(T.noticeSyncingFor(accountName), 0);
+    let last = 0;
+    return {
+      update: (done: number, total: number) => {
+        const now = Date.now();
+        if (now - last < 120 && done !== total) return;
+        last = now;
+        try { notice.setMessage(T.noticeProgressFor(accountName, done, total)); } catch { /* ignore */ }
+      },
+      hide: () => { try { notice.hide(); } catch { /* ignore */ } },
+    };
+  }
+
+  // ---- AI run-log side panel + status bar (session-only, view-model only) ----
+  addAiRunsListener(cb: () => void): void { this.aiRunsListeners.push(cb); }
+  removeAiRunsListener(cb: () => void): void { this.aiRunsListeners = this.aiRunsListeners.filter((x) => x !== cb); }
+  private emitAiRuns(): void { for (const cb of this.aiRunsListeners.slice()) { try { cb(); } catch { /* ignore */ } } }
+  /** 清除调用记录: drop every session AI call record and refresh the panel. */
+  clearAiRuns(): void {
+    this.aiRuns.length = 0;
+    this.emitAiRuns();
+  }
+
+  /** Short summary string for one AI record (delegates to core aiRunSummary). */
+  aiRunSummaryText(rec: AiRunRecord): string { return aiRunSummary(rec); }
+
+  /** Update the status-bar element text (creating it lazily). */
+  private setAiStatus(text: string): void {
+    try {
+      if (!this.aiStatusBar) this.aiStatusBar = this.addStatusBarItem();
+      this.aiStatusBar.setText(text);
+    } catch { /* ignore */ }
+  }
+
+  /** Open (or reveal) the "Memos AI" side panel. */
+  async openAiLogPanel(): Promise<void> {
+    const { workspace } = this.app;
+    let leaf: WorkspaceLeaf | null = workspace.getLeavesOfType(VIEW_TYPE_AI_LOG)[0] || null;
+    if (!leaf) {
+      leaf = workspace.getRightLeaf(false);
+      if (leaf) await leaf.setViewState({ type: VIEW_TYPE_AI_LOG, active: true });
+    }
+    if (leaf) { (workspace as unknown as { revealLeaf?: (l: WorkspaceLeaf) => void }).revealLeaf?.(leaf); }
+  }
+
+  /** Cancel the running AI task (its response will be discarded). */
+  cancelAiRun(): void {
+    if (!this.aiBusy && !this.aiTagBatchBusy) return;
+    this.aiCancel = true;
+    this.setAiStatus(T.aiStatusCancelling);
+  }
+
+  /** Undo a written AI record: restore the previous note text (session snapshot). */
+  async undoAiRun(rec: AiRunRecord): Promise<void> {
+    const undo = rec.undo;
+    if (!undo) { new Notice(T.aiUndoUnavailable); return; }
+    const af = this.app.vault.getAbstractFileByPath(rec.filePath);
+    if (!(af instanceof TFile)) { new Notice(T.aiUndoUnavailable); return; }
+    try {
+      await this.app.vault.modify(af, undo.prevText);
+      rec.written = false;
+      rec.status = 'done';
+      this.emitAiRuns();
+      new Notice(T.aiUndoDone);
+    } catch (e) { new Notice(T.aiTidyFailed(e instanceof Error ? e.message : String(e))); }
+  }
+
+  /** Re-run the same AI task for the record's file + entry (re-reads the note). */
+  async retryAiRun(rec: AiRunRecord): Promise<void> {
+    const af = this.app.vault.getAbstractFileByPath(rec.filePath);
+    if (!(af instanceof TFile)) { new Notice(T.aiRunFileMissing); return; }
+    await this.aiTidyActiveFile(af, { kind: rec.kind, entryTimeHint: rec.entryTime });
+  }
+
+  /** After an AI write-back, push the file to Memos (reuses the normal push flow). */
+  async pushAfterAiRun(rec: AiRunRecord): Promise<void> {
+    const af = this.app.vault.getAbstractFileByPath(rec.filePath);
+    if (!(af instanceof TFile)) { new Notice(T.aiRunFileMissing); return; }
+    await this.pushSingleFile(af);
+  }
+
+  /**
+   * Run ONE manual AI task (polish / tags / both) with: single-task lock,
+   * status-bar progress, a session log record (full prompt + response, shown in
+   * the "Memos AI" panel) and cooperative cancel (result discarded).
+   *
+   * Returns { text, record }: text is null when busy/failed/cancelled.
+   */
+  private async runAiTaskRecord(
+    kind: AiTaskKind,
+    content: string,
+    meta: { filePath: string; entryTime: string },
+  ): Promise<{ text: string | null; record: AiRunRecord }> {
+    const record = this.newAiRecord(kind, content, meta);
+    if (this.aiBusy) { new Notice(T.noticeAiBusy); return { text: null, record: this.dropRecord(record) }; }
+    if (!this.settings.ai.enabled) { new Notice(T.noticeAiDisabled); return { text: null, record: this.dropRecord(record) }; }
+    const base = this.aiBaseUrl();
+    if (!base || !this.settings.ai.modelName) { new Notice(T.aiInvalidConfig); return { text: null, record: this.dropRecord(record) }; }
+    if (!content.trim()) return { text: null, record: this.dropRecord(record) };
+
+    this.aiBusy = true;
+    this.aiCancel = false;
+    this.setAiStatus(T.aiStatusRunning);
+    // No blocking modal: open/reveal the Memos AI panel — the running record
+    // (⏳ 运行中 + 取消) shows the live progress there.
+    void this.openAiLogPanel();
+    try {
+      const out = await this.callAiChat(kind, content, record, base);
+      return { text: out, record };
+    } finally {
+      this.aiBusy = false;
+      this.aiCancel = false;
+    }
+  }
+
+  /** Create and register a new (running) AI run record in the session log. */
+  private newAiRecord(kind: AiTaskKind, content: string, meta: { filePath: string; entryTime: string }): AiRunRecord {
+    const record: AiRunRecord = {
+      id: nextAiRecordId(),
+      startedAt: Date.now(),
+      endedAt: 0,
+      status: 'running',
+      kind,
+      filePath: meta.filePath,
+      entryTime: meta.entryTime,
+      model: this.settings.ai.modelName || '',
+      systemPrompt: '',
+      userPrompt: content,
+      response: '',
+      error: '',
+      written: false,
+    };
+    this.aiRuns.push(record);
+    this.emitAiRuns();
+    return record;
+  }
+
+  /**
+   * Perform ONE chat-completion call for `record` (no lock, no busy flag —
+   * the caller owns concurrency). Returns the response text, or null on
+   * failure/cancel. Shared by the single-task path (runAiTaskRecord) and the
+   * concurrent multi-entry tag batch (generateTagsForEntries).
+   */
+  private async callAiChat(kind: AiTaskKind, content: string, record: AiRunRecord, base: string, systemOverride?: string): Promise<string | null> {
+    const fail = (msg: string): null => {
+      record.status = 'failed'; record.error = msg; record.endedAt = Date.now();
+      this.emitAiRuns(); this.setAiStatus(T.aiStatusFailed);
+      new Notice(T.aiTestFailedHTTP(msg));
+      return null;
+    };
+    try {
+      const ai = this.settings.ai;
+      const lang: 'zh' | 'en' = LANG === 'zh' ? 'zh' : 'en';
+      // Per-task system prompt: user override (polishPrompt / tagsPrompt) else built-in.
+      // `systemOverride` = the panel's session-only prompt (不覆盖配置项) — wins when given.
+      let system = (systemOverride && systemOverride.trim().length > 0)
+        ? systemOverride
+        : resolveAiTaskPrompt(kind, { polish: ai.polishPrompt || '', tags: ai.tagsPrompt || '' }, lang);
+      let user = content;
+      // Keep the {{content}} placeholder support (put the body straight into the prompt).
+      if (/\{\{content\}\}/.test(system)) {
+        system = system.replace(/\{\{content\}\}/g, content);
+        user = lang === 'zh' ? '请整理上面提供的笔记内容。' : 'Tidy up the note above.';
+      }
+      record.systemPrompt = system;
+      record.userPrompt = user;
+      const res = await requestUrl({
+        url: base + '/chat/completions',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ai.apiKey },
+        body: JSON.stringify({ model: ai.modelName, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        throw: false,
+      });
+      if (this.aiCancel) { record.status = 'cancelled'; record.endedAt = Date.now(); this.emitAiRuns(); this.setAiStatus(T.aiStatusCancelled); return null; }
+      if (res.status < 200 || res.status >= 300) return fail(String(res.status));
+      const data = res.json as { choices?: Array<{ message?: { content?: string } }> } | null;
+      const out = data?.choices?.[0]?.message?.content?.trim() || '';
+      record.response = out;
+      if (!out) return fail('empty response');
+      record.status = 'done'; record.endedAt = Date.now();
+      this.emitAiRuns(); this.setAiStatus(T.aiStatusDone);
+      return out;
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+
+  /** Remove a record that never actually ran (busy/disabled/missing config). */
+  private dropRecord(record: AiRunRecord): AiRunRecord {
+    const i = this.aiRuns.indexOf(record);
+    if (i >= 0) this.aiRuns.splice(i, 1);
+    this.emitAiRuns();
+    return record;
+  }
+
+  /** Thin wrapper used by the new-note prompt: run + return just the text. */
+  private async runAiTask(kind: AiTaskKind, content: string): Promise<string | null> {
+    const r = await this.runAiTaskRecord(kind, content, { filePath: '', entryTime: '' });
+    return r.text;
+  }
+
+  private kindLabel(kind: AiTaskKind): string {
+    if (kind === 'tags') return T.aiTaskLabelTags;
+    if (kind === 'both') return T.aiTaskLabelBoth;
+    return T.aiTaskLabelPolish;
+  }
+
+  /**
+   * Manual AI command: pick one memo entry in the active note, choose a task
+   * (polish / tags / both), run AI synchronously, then write the result back
+   * into that entry. With opts (retry from the panel) skip the pickers.
+   */
+  private async aiTidyActiveFile(
+    file: TFile,
+    opts?: { kind?: AiTaskKind; entryTimeHint?: string },
+  ): Promise<void> {
+    try {
+      const text = await this.app.vault.read(file);
+      const startTag = this.startTag; const endTag = this.endTag;
+      if (!text.includes(startTag) || !text.includes(endTag)) { new Notice(T.noticeNoEntries); return; }
+      const s = text.indexOf(startTag) + startTag.length;
+      const e = text.indexOf(endTag);
+      const block = e > s ? text.substring(s, e) : '';
+      const entries = parseSyncEntries(block);
+      if (entries.length === 0) { new Notice(T.noticeNoEntries); return; }
+      // Pick which memo entry (AI works on ONE memo at a time).
+      let idx = 0;
+      if (opts?.entryTimeHint) {
+        const found = entries.findIndex((en) => (en.body.match(/^- \*\*(\d{2}:\d{2})\*\*/) || [])[1] === opts.entryTimeHint);
+        if (found >= 0) idx = found;
+      } else if (entries.length > 1) {
+        const previews = entries.map((en, i) => ({ index: i, preview: this.aiEntryPreview(en.body) }));
+        const picked = await new Promise<number | null>((resolve) => { new AiEntryPickModal(this.app, previews, resolve).open(); });
+        if (picked === null) return;
+        idx = picked;
+      }
+      const entry = entries[idx];
+      const kind: AiTaskKind = opts?.kind
+        ? opts.kind
+        : await new Promise<AiTaskKind | null>((resolve) => { new AiTaskPickModal(this.app, resolve).open(); }) as AiTaskKind;
+      if (!kind) return;
+      // "Generate tags" now goes through the new per-entry tag pipeline: the
+      // AI only receives the entry's sync-block content, the result is reviewed
+      // in the tag modal (all tags ticked, editable), then written/overwritten.
+      if (kind === 'tags') { await this.generateTagsForEntries(file, [idx]); return; }
+      // Visible CONTENT without the "- **HH:MM** " prefix — that prefix is not
+      // part of the memo body and must not be sent to AI nor duplicated on write.
+      const contentBody = stripEntryTimePrefix(entryVisibleBody(entry.body));
+      const timeMatch = entry.body.match(/^- \*\*(\d{2}:\d{2})\*\*/);
+      const timeStr = timeMatch ? timeMatch[1] : '';
+      const { text: result, record } = await this.runAiTaskRecord(kind, contentBody, { filePath: file.path, entryTime: timeStr });
+      if (result == null) return;
+      const newVisible = result;
+      // Rebuild via core renderEntry so content starting with a code fence stays on
+      // its OWN line (prefix alone), matching the pull format. id passed null so we
+      // do NOT duplicate the %%memos-id%% line that already follows in the block.
+      const newBody = timeStr ? coreRenderEntry(timeStr, newVisible, null) : newVisible;
+      const newBlock = replaceSyncEntryBody(block, idx, newBody);
+      if (newBlock === block) { new Notice(T.aiNoChange); return; }
+      const newText = text.substring(0, text.indexOf(startTag) + startTag.length) + newBlock + text.substring(text.indexOf(endTag));
+      await this.app.vault.modify(file, newText);
+      record.written = true;
+      record.undo = { prevText: text, newText };
+      this.emitAiRuns();
+      this.setAiStatus(T.aiStatusDoneWritten);
+      new Notice(T.aiTidyDone);
+    } catch (err) {
+      new Notice(T.aiTidyFailed(err instanceof Error ? err.message : String(err)));
+    }
+  }
+
+  /** A one-line preview of an entry body for the entry picker (first ~60 chars). */
+  private aiEntryPreview(body: string): string {
+    const v = entryVisibleBody(body).replace(/\s+/g, ' ').trim();
+    return v.length > 60 ? v.slice(0, 60) + '…' : v;
+  }
+
+  // ---------------------------------------------------------------------
+  // AI tag generation (per memo entry):
+  //   panel lists the memo entries INSIDE MEMOS-SYNC-START/END (multi-select)
+  //   -> concurrent AI calls (max 3, mapWithConcurrency)
+  //   -> after ALL finished: tag-review modal (all AI tags ticked, editable)
+  //   -> confirm: overwrite the tag position of the memoId's entry;
+  //      "confirm and push" also pushes each memo separately to Memos.
+  // ---------------------------------------------------------------------
+
+  /** The markdown note whose memo entries the panel's tag list shows. */
+  aiTagNoteFile(): TFile | null {
+    try {
+      const af = this.app.workspace.getActiveFile();
+      if (af instanceof TFile && af.extension === 'md') return af;
+      const mv = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (mv && mv.file) return mv.file;
+    } catch { /* ignore */ }
+    return null;
+  }
+
+  /** The text between the start/end markers (null when the note has no sync block). */
+  private syncBlockOfText(text: string): { block: string; start: number; end: number } | null {
+    const startTag = this.startTag; const endTag = this.endTag;
+    const s0 = text.indexOf(startTag);
+    const e0 = text.indexOf(endTag);
+    if (s0 < 0 || e0 < 0 || e0 <= s0) return null;
+    const start = s0 + startTag.length;
+    return { block: text.substring(start, e0), start, end: e0 };
+  }
+
+  /** The memo entries of `file`'s sync block, as the panel's tag picker sees them. */
+  async aiTagEntriesFor(file: TFile): Promise<AiTagEntryDraft[]> {
+    const text = await this.app.vault.read(file);
+    const range = this.syncBlockOfText(text);
+    if (!range) return [];
+    const entries = parseSyncEntries(range.block);
+    return entries.map((entry, i) => {
+      const timeMatch = entry.body.match(/^- \*\*(\d{2}:\d{2})\*\*/);
+      const timeStr = timeMatch ? timeMatch[1] : '';
+      const secs = this.entryCreateSeconds(file, entry.body);
+      const d = new Date(secs * 1000);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const created = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      return {
+        index: i,
+        memoId: entry.id || '',
+        timeStr,
+        created,
+        preview: this.aiEntryPreview(entry.body),
+        // What is sent to the AI is EXACTLY this entry's syncable content:
+        // the sync-block entry body without the "- **HH:MM**" prefix.
+        contentBody: stripEntryTimePrefix(entryVisibleBody(entry.body)),
+      };
+    });
+  }
+
+  /** True while a multi-entry tag batch is in flight (blocks a second batch). */
+  private aiTagBatchBusy = false;
+
+  /**
+   * Generate tags for the selected memo entries of `file`. Runs the AI calls
+   * with AI_TAG_CONCURRENCY (max 3) in flight, waits for ALL of them (even if
+   * some fail), then opens the tag-review modal. `onProgress(done, total)`
+   * fires as each call settles.
+   */
+  async generateTagsForEntries(
+    file: TFile,
+    indices: number[],
+    onProgress?: (done: number, total: number) => void,
+    promptOverride?: string,
+  ): Promise<void> {
+    if (this.aiTagBatchBusy || this.aiBusy) { new Notice(T.noticeAiBusy); return; }
+    if (!this.settings.ai.enabled) { new Notice(T.noticeAiDisabled); return; }
+    const base = this.aiBaseUrl();
+    if (!base || !this.settings.ai.modelName) { new Notice(T.aiInvalidConfig); return; }
+    const wanted = new Set(indices || []);
+    const drafts = (await this.aiTagEntriesFor(file)).filter((d) => wanted.has(d.index) && d.contentBody.trim().length > 0);
+    if (drafts.length === 0) { new Notice(T.noticeNoEntries); return; }
+
+    this.aiTagBatchBusy = true;
+    this.aiCancel = false;
+    this.setAiStatus(T.aiStatusRunning);
+    void this.openAiLogPanel();
+    let done = 0;
+    try {
+      const total = drafts.length;
+      const batchRecords: AiRunRecord[] = [];
+      const results = await mapWithConcurrency(drafts, AI_TAG_CONCURRENCY, async (d) => {
+        const record = this.newAiRecord('tags', d.contentBody, { filePath: file.path, entryTime: d.timeStr });
+        batchRecords.push(record);
+        let out: string | null = null;
+        try {
+          out = await this.callAiChat('tags', d.contentBody, record, base, promptOverride);
+        } catch (e) {
+          // mapWithConcurrency would swallow a worker error and the record
+          // would stay 'running' forever — finalize it as failed instead.
+          if (record.status === 'running') {
+            record.status = 'failed';
+            record.error = e instanceof Error ? e.message : String(e);
+            record.endedAt = Date.now();
+            this.emitAiRuns();
+          }
+        }
+        done++; try { onProgress?.(done, total); } catch { /* ignore */ }
+        return out ? parseTagOutput(out) : [];
+      });
+      // Safety net: no batch record may be left in the 'running' state once
+      // the whole batch has settled (all calls are done by now).
+      for (const rec of batchRecords) {
+        if (rec.status === 'running') { rec.status = 'failed'; rec.endedAt = rec.endedAt || Date.now(); rec.error = rec.error || 'no result'; }
+      }
+      this.emitAiRuns();
+
+      if (this.aiCancel) return; // user cancelled the batch -> discard
+      // Build one review entry per draft (tags = what the AI returned).
+      const inputs: AiTagEntryInput[] = [];
+      for (let i = 0; i < drafts.length; i++) {
+        const r = results[i];
+        const tags = r && r.ok ? (r.value as string[]) : [];
+        if (tags.length === 0) continue;
+        inputs.push({
+          index: drafts[i].index,
+          memoId: drafts[i].memoId,
+          created: drafts[i].created,
+          preview: drafts[i].preview,
+          tags,
+        });
+      }
+      if (inputs.length === 0) { new Notice(T.aiTagNotRecognised); return; }
+
+      // ALL generations finished -> show the (hard) tag-review modal.
+      const res = await new Promise<AiTagReviewResult | null>((resolve) => {
+        new AiTagReviewModal(this.app, inputs, resolve).open();
+      });
+      if (!res) return;
+      await this.applyTagReview(file, res);
+    } finally {
+      this.aiTagBatchBusy = false;
+      this.aiCancel = false;
+    }
+  }
+
+  /**
+   * Apply the reviewed tags to the note (overwrite each memoId's tag position)
+   * and, when action==='push', push each edited memo separately to Memos.
+   */
+  private async applyTagReview(file: TFile, res: AiTagReviewResult): Promise<void> {
+    const text = await this.app.vault.read(file);
+    const range = this.syncBlockOfText(text);
+    if (!range) { new Notice(T.noticeNoEntries); return; }
+    const entries = parseSyncEntries(range.block);
+
+    // Map each review line to the CURRENT entry: prefer the memoId, fall back to index.
+    const edits: { index: number; tags: string[] }[] = [];
+    for (const one of res.entries) {
+      let idx = -1;
+      if (one.memoId) idx = entries.findIndex((e) => e.id === one.memoId);
+      if (idx < 0 && one.index >= 0 && one.index < entries.length && !one.memoId) idx = one.index;
+      if (idx < 0) continue; // the entry vanished -> skip
+      edits.push({ index: idx, tags: one.tags });
+    }
+    if (edits.length === 0) { new Notice(T.aiTagReviewNoEntry); return; }
+
+    const newBlock = rebuildBlockWithTags(range.block, edits);
+    if (newBlock === range.block) { new Notice(T.aiNoChange); return; }
+    const newText = text.substring(0, range.start) + newBlock + text.substring(range.end);
+    await this.app.vault.modify(file, newText);
+    this.setAiStatus(T.aiStatusDoneWritten);
+
+    const editedIds = edits
+      .map((e) => entries[e.index].id || '')
+      .filter((x): x is string => Boolean(x));
+
+    if (res.action === 'push') {
+      const { ok, fail } = await this.pushTaggedMemos(file, editedIds);
+      new Notice(T.aiTagDonePush(ok, fail.length));
+      if (fail.length > 0) new Notice(T.aiTagPushFailedList(fail.join(', ')));
+    } else {
+      new Notice(T.aiTagDoneLocal(edits.length));
+    }
+  }
+
+  /**
+   * 整理正文 (polish) for the selected memo entries: same concurrent pipeline
+   * as generateTagsForEntries (AI_TAG_CONCURRENCY = 3 in flight), then a
+   * polish-review modal (editable text per entry) → write locally / push.
+   */
+  async generatePolishForEntries(
+    file: TFile,
+    indices: number[],
+    onProgress?: (done: number, total: number) => void,
+    promptOverride?: string,
+  ): Promise<void> {
+    if (this.aiTagBatchBusy || this.aiBusy) { new Notice(T.noticeAiBusy); return; }
+    if (!this.settings.ai.enabled) { new Notice(T.noticeAiDisabled); return; }
+    const base = this.aiBaseUrl();
+    if (!base || !this.settings.ai.modelName) { new Notice(T.aiInvalidConfig); return; }
+    const wanted = new Set(indices || []);
+    const drafts = (await this.aiTagEntriesFor(file)).filter((d) => wanted.has(d.index) && d.contentBody.trim().length > 0);
+    if (drafts.length === 0) { new Notice(T.noticeNoEntries); return; }
+
+    this.aiTagBatchBusy = true;
+    this.aiCancel = false;
+    this.setAiStatus(T.aiStatusRunning);
+    void this.openAiLogPanel();
+    let done = 0;
+    try {
+      const total = drafts.length;
+      const batchRecords: AiRunRecord[] = [];
+      const results = await mapWithConcurrency(drafts, AI_TAG_CONCURRENCY, async (d) => {
+        const record = this.newAiRecord('polish', d.contentBody, { filePath: file.path, entryTime: d.timeStr });
+        batchRecords.push(record);
+        let out: string | null = null;
+        try {
+          out = await this.callAiChat('polish', d.contentBody, record, base, promptOverride);
+        } catch (e) {
+          if (record.status === 'running') {
+            record.status = 'failed';
+            record.error = e instanceof Error ? e.message : String(e);
+            record.endedAt = Date.now();
+            this.emitAiRuns();
+          }
+        }
+        done++; try { onProgress?.(done, total); } catch { /* ignore */ }
+        return out || '';
+      });
+      for (const rec of batchRecords) {
+        if (rec.status === 'running') { rec.status = 'failed'; rec.endedAt = rec.endedAt || Date.now(); rec.error = rec.error || 'no result'; }
+      }
+      this.emitAiRuns();
+      if (this.aiCancel) return;
+
+      const inputs: AiPolishEntryInput[] = [];
+      for (let i = 0; i < drafts.length; i++) {
+        const r = results[i];
+        const text = r && r.ok ? String(r.value || '') : '';
+        if (!text.trim()) continue;
+        inputs.push({
+          index: drafts[i].index,
+          memoId: drafts[i].memoId,
+          created: drafts[i].created,
+          preview: drafts[i].preview,
+          text,
+        });
+      }
+      if (inputs.length === 0) { new Notice(T.aiTagNotRecognised); return; }
+
+      const res = await new Promise<AiPolishReviewResult | null>((resolve) => {
+        new AiPolishReviewModal(this.app, inputs, resolve).open();
+      });
+      if (!res) return;
+      await this.applyPolishReview(file, res);
+    } finally {
+      this.aiTagBatchBusy = false;
+      this.aiCancel = false;
+    }
+  }
+
+  /** Apply the reviewed polish text to the note (replace entry body) and optionally push. */
+  private async applyPolishReview(file: TFile, res: AiPolishReviewResult): Promise<void> {
+    const text = await this.app.vault.read(file);
+    const range = this.syncBlockOfText(text);
+    if (!range) { new Notice(T.noticeNoEntries); return; }
+    const entries = parseSyncEntries(range.block);
+
+    let block = range.block;
+    const editedIds: string[] = [];
+    for (const one of res.entries) {
+      let idx = -1;
+      if (one.memoId) idx = entries.findIndex((e) => e.id === one.memoId);
+      if (idx < 0 && one.index >= 0 && one.index < entries.length && !one.memoId) idx = one.index;
+      if (idx < 0) continue;
+      const e = entries[idx];
+      const timeMatch = e.body.match(/^- \*\*(\d{2}:\d{2})\*\*/);
+      const timeStr = timeMatch ? timeMatch[1] : '';
+      const newBody = timeStr ? coreRenderEntry(timeStr, one.text, null) : one.text;
+      const nb = replaceSyncEntryBody(block, idx, newBody);
+      if (nb === block) continue;
+      block = nb;
+      if (e.id) editedIds.push(e.id);
+    }
+    if (block === range.block) { new Notice(T.aiNoChange); return; }
+    const newText = text.substring(0, range.start) + block + text.substring(range.end);
+    await this.app.vault.modify(file, newText);
+    this.setAiStatus(T.aiStatusDoneWritten);
+
+    if (res.action === 'push') {
+      const { ok, fail } = await this.pushTaggedMemos(file, editedIds);
+      new Notice(T.aiPolishDonePush(ok, fail.length));
+      if (fail.length > 0) new Notice(T.aiTagPushFailedList(fail.join(', ')));
+    } else {
+      new Notice(T.aiPolishDoneLocal(res.entries.length));
+    }
+  }
+
+  /**
+   * Push the memo entries touched by a tag review, EACH to its own memo id.
+   * Reuses the normal push primitives: attachments via prepareAttachments +
+   * updateMemo (with create_time so the original time is kept).
+   * Returns how many succeeded and the list of failed memo ids.
+   */
+  private async pushTaggedMemos(file: TFile, memoIds: string[]): Promise<{ ok: number; fail: string[] }> {
+    let ok = 0; const fail: string[] = [];
+    if (memoIds.length === 0) return { ok, fail };
+    const acc = this.accountForFile(file) || this.active;
+    if (!acc) return { ok, fail };
+    if (!this.accountOwnsFile(acc, file)) { new Notice(T.noticeCrossAccountDenied(acc.name, this.accountForFile(file)?.name || '?')); return { ok, fail }; }
+
+    const run = async (): Promise<void> => {
+      const text = await this.app.vault.read(file);
+      const range = this.syncBlockOfText(text);
+      if (!range) { for (const id of memoIds) fail.push(id); return; }
+      const entries = parseSyncEntries(range.block);
+      const baseUrl = await this.resolveBaseUrl();
+      for (const id of memoIds) {
+        const entry = entries.find((e) => e.id === id);
+        if (!entry) { fail.push(id); continue; }
+        try {
+          const rawContent = stripEntryTimePrefix(entry.body);
+          const entrySecs = this.entryCreateSeconds(file, entry.body);
+          const p = this.active.pushAttachments
+            ? await this.prepareAttachments(baseUrl, rawContent, file, false)
+            : { noteContent: rawContent, memoContent: rawContent, attachmentNames: [] as string[], newlyUploaded: [] as string[] };
+          const content = this.encodeBlankLinesForMemos(p.memoContent);
+          const hadLocalRefs = this.findLocalAttachments(rawContent).length > 0;
+          const plan = decideAttachmentUpdate(true, p.attachmentNames, hadLocalRefs);
+          const declare = this.active.pushAttachments && plan.mask === 'content,attachments';
+          const did = await this.updateMemo(baseUrl, id, content, plan.attachments || [], entrySecs, declare);
+          if (did) ok++;
+          else fail.push(id);
+        } catch {
+          fail.push(id);
+        }
+      }
+    };
+
+    await this.enqueue(acc, 'push', run);
+    return { ok, fail };
+  }
+
+
+  /** The OpenAI-compatible base URL for AI (adds /v1 when appropriate). */
+  private aiBaseUrl(): string {
+    const ai = this.settings.ai;
+    const defaults: Record<AiProvider, string> = {
+      lmstudio: 'http://localhost:1234',
+      deepseek: 'https://api.deepseek.com',
+      openai: 'https://api.openai.com',
+      custom: '',
+    };
+    let base = (ai.apiBaseUrl || '').trim() || defaults[ai.provider];
+    base = base.replace(/\/+$/, '');
+    if (base && !/\/v\d+$/.test(base) && !base.includes('/v1/')) base = base + '/v1';
+    return base;
+  }
+
+  /** AI: list available model ids from the configured endpoint (best-effort). */
+  async fetchAiModels(): Promise<{ success: boolean; models: string[]; message?: string }> {
+    const ai = this.settings.ai;
+    const base = this.aiBaseUrl();
+    if (!base) return { success: false, models: [], message: T.aiInvalidConfig };
+    try {
+      const res = await requestUrl({ url: base + '/models', method: 'GET', headers: { Authorization: 'Bearer ' + ai.apiKey }, throw: false });
+      if (res.status >= 200 && res.status < 300) {
+        const data = res.json as { data?: Array<{ id?: string }>; models?: Array<{ id?: string }> } | null;
+        const models = (data?.data ?? data?.models ?? []).map((m) => m.id).filter((id): id is string => Boolean(id));
+        return models.length > 0 ? { success: true, models } : { success: false, models: [], message: T.aiNoModels };
+      }
+      return { success: false, models: [], message: 'HTTP ' + res.status };
+    } catch (e) {
+      return { success: false, models: [], message: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  /** AI: test the endpoint with a tiny chat completion (best-effort). */
+  async testAi(): Promise<{ success: boolean; message: string }> {
+    const ai = this.settings.ai;
+    const base = this.aiBaseUrl();
+    if (!base) return { success: false, message: T.aiInvalidConfig };
+    if (!ai.modelName) return { success: false, message: T.aiNoModel };
+    try {
+      const res = await requestUrl({
+        url: base + '/chat/completions',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ai.apiKey },
+        body: JSON.stringify({ model: ai.modelName, messages: [{ role: 'user', content: 'ping' }] }),
+        throw: false,
+      });
+      if (res.status >= 200 && res.status < 300) return { success: true, message: T.aiTestOk };
+      return { success: false, message: 'HTTP ' + res.status };
+    } catch (e) {
+      return { success: false, message: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  /**
+   * F1/F2/F12: write a fetched day's entries into a note, MERGING with what is
+   * already on disk so the user's local edits are never silently overwritten.
+   * Returns the number of conflicts (locally edited entries kept + backed up).
+   */
+  private async upsertNoteBlockMerged(
+    filePath: string,
+    dateStr: string,
+    items: { ts: number; content: string; timeStr: string; attLinks?: string[]; id: string; remoteUpdated?: number }[],
+    acc: MemosAccount,
+    prune = true,
+  ): Promise<number> {
+    const baselineMap = this.baselineByMemo;
+
+    // Per-memo metadata used to update the baseline after writing (hash cached).
+    const meta = new Map<string, { timeStr: string; remoteHash: string; remoteUpdated: number }>();
+    const newItems = items.map((it) => {
+      // attLinks are VISIBLE note lines (e.g. "- 📎 [[file]]"), NOT attachment uids.
+      const body = coreRenderEntryWithLinks(it.timeStr, it.content, it.id || null, it.attLinks || []);
+      const base = it.id ? baselineMap.get(it.id) : undefined;
+      const ru = it.remoteUpdated || 0;
+      // Remote changed when both a stored and current updateTime exist and differ.
+      const remoteChanged = !!base && base.remoteUpdated !== 0 && ru !== 0 && base.remoteUpdated !== ru;
+      if (it.id) meta.set(it.id, { timeStr: it.timeStr, remoteHash: coreHashBody(entryVisibleBody(body)), remoteUpdated: ru });
+      return { timeStr: it.timeStr, newText: body, baseline: base, remoteChanged, remoteUpdated: ru };
+    });
+    const wrappedNew = this.buildMemoBlock(items.map((i) => ({ content: i.content, timeStr: i.timeStr, attLinks: i.attLinks || [], id: i.id || '' })));
+
+    const existing = this.app.vault.getAbstractFileByPath(filePath);
     if (!existing) {
       await this.ensureFolder(filePath.substring(0, filePath.lastIndexOf('/')));
-      await this.app.vault.create(filePath, `# ${dateStr}\n\n${wrappedBlock}\n`);
-      return true;
+      await this.app.vault.create(filePath, '# ' + dateStr + '\n\n' + wrappedNew + '\n');
+      this.updateBaselineAfterWrite(newItems);
+      return 0;
     }
-    if (!(existing instanceof TFile)) return false;
+    if (!(existing instanceof TFile)) return 0;
 
     const oldText = await this.app.vault.read(existing);
-    if (oldText.includes(startTag) && oldText.includes(endTag)) {
-      const regex = new RegExp(`${this.escapeRegex(startTag)}[\\s\\S]*?${this.escapeRegex(endTag)}`, 'g');
-      const newText = oldText.replace(regex, wrappedBlock);
-      if (newText !== oldText) { await this.app.vault.modify(existing, newText); return true; }
-      return false;
+    const startTag = this.startTag;
+    const endTag = this.endTag;
+    if (!oldText.includes(startTag) || !oldText.includes(endTag)) {
+      await this.app.vault.modify(existing, oldText.trimEnd() + '\n\n' + wrappedNew + '\n');
+      this.updateBaselineAfterWrite(newItems);
+      return 0;
     }
-    await this.app.vault.modify(existing, `${oldText.trimEnd()}\n\n${wrappedBlock}\n`);
-    return true;
+    const blockRe = new RegExp(this.escapeRegex(startTag) + '[\\s\\S]*?' + this.escapeRegex(endTag));
+    const oldBlock = oldText.match(blockRe);
+    if (!oldBlock) return 0;
+    const inner = oldBlock[0].slice(startTag.length, oldBlock[0].length - endTag.length).trim();
+    const merge = mergeBlockEntries(inner, newItems, { prune });
+
+    if (merge.conflicts.length > 0) {
+      await this.backupConflicts(filePath, dateStr, merge.conflicts);
+    }
+
+    const wrapped = startTag + '\n' + merge.block + '\n' + endTag;
+    const newText = oldText.replace(blockRe, () => wrapped);
+    if (newText !== oldText) await this.app.vault.modify(existing, newText);
+
+    // Recompute the baseline from the FINAL block: for each id, if the written
+    // entry matches the remote body we accept the new remoteUpdated; if it was
+    // kept local, keep the previous remoteUpdated (so the next run still sees
+    // "remote unchanged" and won't re-flag it).
+    const finalEntries = parseSyncEntries(merge.block);
+    const finalByTime = new Map<string, string>();
+    for (const e of finalEntries) {
+      const m = e.body.match(/^- \*\*(\d{2}:\d{2})\*\*/);
+      if (m) finalByTime.set(m[1], e.body);
+    }
+    for (const [id, info] of meta) {
+      const written = finalByTime.get(info.timeStr);
+      if (written === undefined) continue;
+      const writtenHash = coreHashBody(entryVisibleBody(written));
+      const wroteRemote = writtenHash === info.remoteHash;
+      const prev = baselineMap.get(id);
+      baselineMap.set(id, wroteRemote
+        ? { hash: writtenHash, remoteUpdated: info.remoteUpdated }
+        : { hash: writtenHash, remoteUpdated: prev ? prev.remoteUpdated : info.remoteUpdated });
+    }
+    // Persistence is deferred to the caller (once per sync run), not per day.
+    return merge.conflicts.length;
+  }
+
+  /** Record baselines for entries just written from remote (fresh create/modify). */
+  private updateBaselineAfterWrite(
+    newItems: { timeStr: string; newText: string; baseline?: { hash: string; remoteUpdated: number }; remoteUpdated?: number }[],
+  ): void {
+    for (const it of newItems) {
+      // Best-effort: record the written visible body hash; remoteUpdated unknown -> 0.
+      const m = it.newText.match(/%%memos-id:([^%]+)%%/);
+      if (!m) continue;
+      // Prefer the JUST-SEEN remote updateTime (after a restore the old baseline
+      // may be stale: the remote could have changed while the note was gone).
+      this.baselineByMemo.set(m[1], { hash: coreHashBody(entryVisibleBody(it.newText)), remoteUpdated: it.remoteUpdated || it.baseline?.remoteUpdated || 0 });
+    }
+    // Persistence deferred to the caller.
+  }
+  /** F12: write locally-edited (conflicting) entries into a backup note. */
+  private async backupConflicts(
+    filePath: string,
+    dateStr: string,
+    conflicts: { timeStr: string; localBody: string; remoteBody: string }[],
+  ): Promise<void> {
+    const slash = filePath.lastIndexOf('/');
+    const dir = slash >= 0 ? filePath.slice(0, slash) : '';
+    const conflictDir = (dir ? dir + '/' : '') + '_conflicts';
+    try { await this.ensureFolder(conflictDir); } catch { /* ignore */ }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const parts: string[] = [T.conflictBackupTitle(dateStr), ''];
+    for (const c of conflicts) {
+      parts.push('## ' + c.timeStr, '', T.conflictBackupLocalLabel, '', c.localBody, '', '---', '', T.conflictBackupRemoteLabel, '', c.remoteBody, '');
+    }
+    const path = conflictDir + '/conflict-' + dateStr + '-' + stamp + '.md';
+    try { await this.app.vault.create(path, parts.join('\n')); } catch { /* ignore */ }
   }
 
   private escapeRegex(s: string): string {
@@ -2174,51 +4416,19 @@ export default class MemosSyncPlugin extends Plugin {
     return coreEncodeBlankLinesForMemos(text);
   }
 
-  /** Decode a single run of prose (no code context). `&amp;` last to avoid double-decoding. */
-  private decodeEntities(s: string): string {
-    return coreDecodeEntities(s);
-  }
-
-  /**
-   * Apply `fn` to every segment of `text` that is NOT inside a fenced code
-   * block, an indented code block, or an inline code span. Code segments are
-   * passed through untouched. Line-based for fenced/indented blocks, then a
-   * backtick-run scan for inline spans within the remaining prose.
-   */
-  private mapOutsideCode(text: string, fn: (s: string) => string): string {
-    return coreMapOutsideCode(text, fn);
-  }
-
-  /** Decode prose while leaving inline code spans (backtick runs) untouched. */
-  private mapOutsideInlineCode(line: string, fn: (s: string) => string): string {
-    // Split on inline-code spans: one or more backticks, non-greedy, closed by
-    // an equal-length run of backticks on the same line.
-    const re = /(`+)([\s\S]*?)\1/g;
-    let result = '';
-    let last = 0;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(line)) !== null) {
-      result += fn(line.slice(last, m.index));
-      result += m[0]; // whole `code` span verbatim
-      last = m.index + m[0].length;
-    }
-    result += fn(line.slice(last));
-    return result;
-  }
-
   /**
    * Public entry: sync ONE account. Resolves the account from the active file
    * (or asks), then runs on the serial queue. Used by ribbon + "sync now".
    */
-  async syncMemos(manual = false) {
+  async syncMemos(manual = false, mode: SyncMode = 'smart') {
     const file = this.app.workspace.getActiveFile();
     const acc = await this.resolveAccountInteractive(file, T.pickForSync);
     if (!acc) return;
-    await this.enqueue(acc, 'sync', async () => { await this.doSyncMemos(acc, manual); });
+    await this.enqueue(acc, 'sync', async () => { await this.doSyncMemos(acc, manual, mode); });
   }
 
   /** Sync every enabled account, one after another via the queue. */
-  async syncAllAccounts(manual = true) {
+  async syncAllAccounts(manual = true, mode: SyncMode = 'smart') {
     const enabled = this.enabledAccounts();
     if (enabled.length === 0) { new Notice(T.noticeNoEnabledAccount); return; }
     const jobs: Promise<void>[] = [];
@@ -2228,8 +4438,10 @@ export default class MemosSyncPlugin extends Plugin {
     await Promise.all(jobs);
   }
 
-  private async doSyncMemos(acc: MemosAccount, manual = false) {
-    if (manual) new Notice(T.noticeSyncingFor(acc.name));
+  private async doSyncMemos(acc: MemosAccount, manual = false, mode: SyncMode = 'smart') {
+    const token = new CancelToken();
+    this.currentCancelToken = token;
+    const progress = this.makeProgressNotice(acc.name);
     try {
       if (manual && (!(this.active.primaryUrl.trim() || this.active.fallbackUrl.trim()) || !this.getAccessToken())) {
         new Notice(T.noticeMissingConfigFor(acc.name));
@@ -2240,21 +4452,69 @@ export default class MemosSyncPlugin extends Plugin {
         new Notice(T.noticeNoServerMemosFor(acc.name));
         return;
       }
+      const resolved = resolveSyncMode(mode);
+      const hasCursor = this.cursor > 0;
+      const useCursor = resolved.useCursor && hasCursor;
       const cutoffTs = this.active.syncDaysLimit > 0
         ? Date.now() - this.active.syncDaysLimit * 24 * 60 * 60 * 1000
         : 0;
+      const tagFilter = buildTagFilter(this.active.includeTags, this.active.excludeTags);
+      const ignored = new Set(this.ignoredIds);
 
-      const grouped: Record<string, { ts: number; content: string; timeStr: string; attLinks: string[]; id: string; date: Date }[]> = {};
-      let syncedCount = 0;
-
+      // Normalize each raw memo into the selection shape.
+      const selects: MemoSelect[] = [];
       for (const m of memos) {
         const rawTime = m.createTime || m.displayTime;
         if (!rawTime) continue;
         const dt = typeof rawTime === 'string' ? new Date(rawTime) : new Date(Number(rawTime) * 1000);
-        if (cutoffTs > 0 && dt.getTime() < cutoffTs) continue;
+        if (isNaN(dt.getTime())) continue;
+        const rawAct = m.updateTime || rawTime;
+        const actDt = typeof rawAct === 'string' ? new Date(rawAct) : new Date(Number(rawAct) * 1000);
+        selects.push({
+          id: this.memoId(m) || '',
+          createdAt: Math.floor(dt.getTime() / 1000),
+          activityAt: isNaN(actDt.getTime()) ? Math.floor(dt.getTime() / 1000) : Math.floor(actDt.getTime() / 1000),
+          state: m.state || 'NORMAL',
+          content: m.content || '',
+          tags: extractMemoTags(m.tags || [], m.content || ''),
+        });
+      }
 
-        const resources = m.attachments || m.resources || [];
-        let content = this.decodeMemosHtml((m.content || '').trim());
+      // Restore-after-delete: a baseline id that no longer appears in any local
+      // note (%%memos-id%% marker gone) means the local note file was deleted
+      // (or the entry removed). The incremental cursor would skip it forever, so
+      // bypass the cursor/cutoff gate for those ids and re-pull them from remote.
+      let restoreIds: Set<string> = new Set();
+      if (useCursor && this.baselineByMemo.size > 0) {
+        const present = await this.presentLocalMemoIds(acc);
+        restoreIds = new Set(findMissingBaselineIds(this.baselineByMemo.keys(), present));
+      }
+
+      const chosen = selectMemosForPull(selects, {
+        force: !useCursor,
+        cutoffSeconds: Math.floor(cutoffTs / 1000),
+        cursor: useCursor ? this.cursor : 0,
+        skipArchived: this.active.skipArchivedMemos,
+        tagFilter,
+        ignoredIds: ignored,
+        restoreIds,
+      });
+
+      const byId = new Map(selects.map((s) => [s.id, s]));
+      const grouped: Record<string, { ts: number; content: string; timeStr: string; attLinks: string[]; id: string; date: Date; remoteUpdated?: number }[]> = {};
+      let syncedCount = 0;
+      const pulledIds: string[] = [];
+
+      for (const sel of chosen) {
+        if (token.isCancelled) { new Notice(T.noticeSyncCancelled(acc.name)); return; }
+        const raw = memos.find((mm) => this.memoId(mm) === sel.id) as MemoItem | undefined;
+        if (!raw) continue;
+        const rawTime = raw.createTime || raw.displayTime;
+        const dt = typeof rawTime === 'string' ? new Date(rawTime) : new Date(Number(rawTime) * 1000);
+        // AI is NOT run automatically on pull — only via the manual AI command, or
+        // the prompt shown when pushing a brand-new note.
+        let content = this.decodeMemosHtml((raw.content || '').trim());
+        const resources = raw.attachments || raw.resources || [];
         let attLinks: string[] = [];
         if (this.active.downloadAttachments) {
           const loc = await this.localizeAttachments(baseUrl, content, resources, this.buildNotePath(dt));
@@ -2262,19 +4522,18 @@ export default class MemosSyncPlugin extends Plugin {
           attLinks = loc.extra;
         }
         if (!content && attLinks.length === 0) continue;
-
         const hh = String(dt.getHours()).padStart(2, '0');
         const min = String(dt.getMinutes()).padStart(2, '0');
-        const timeStr = `${hh}:${min}`;
-
+        const timeStr = hh + ':' + min;
         const yyyy = dt.getFullYear();
         const mm = String(dt.getMonth() + 1).padStart(2, '0');
         const dd = String(dt.getDate()).padStart(2, '0');
-        const dateStr = `${yyyy}-${mm}-${dd}`;
-
+        const dateStr = yyyy + '-' + mm + '-' + dd;
         if (!grouped[dateStr]) grouped[dateStr] = [];
-        grouped[dateStr].push({ ts: dt.getTime(), content, timeStr, attLinks, id: this.memoId(m), date: dt });
+        grouped[dateStr].push({ ts: dt.getTime(), content, timeStr, attLinks, id: sel.id, date: dt, remoteUpdated: sel.activityAt });
+        pulledIds.push(sel.id);
         syncedCount++;
+        progress.update(syncedCount, chosen.length);
       }
 
       if (syncedCount === 0) {
@@ -2285,15 +4544,26 @@ export default class MemosSyncPlugin extends Plugin {
       await this.ensureFolder(this.active.targetFolder);
 
       for (const [dateStr, items] of Object.entries(grouped)) {
+        if (token.isCancelled) { new Notice(T.noticeSyncCancelled(acc.name)); return; }
         items.sort((a, b) => a.ts - b.ts);
         const filePath = this.buildNotePath(items[0].date);
-        const wrappedBlock = this.buildMemoBlock(items);
-        await this.upsertNoteBlock(filePath, dateStr, wrappedBlock);
+        await this.upsertNoteBlockMerged(filePath, dateStr, items, acc, !useCursor);
       }
-      if (manual) new Notice(T.noticeSyncCompleteFor(acc.name, syncedCount));
+
+      // F4: advance cursor; F7: record known ids; record last sync day.
+      const newCursor = computeNextCursor(chosen.filter((c) => pulledIds.includes(c.id)), this.cursor);
+      if (newCursor > 0) this.cursor = newCursor;
+      for (const id of pulledIds) this.knownIds.add(id);
+      this.lastSyncDay = dayKey(Math.floor(Date.now() / 1000));
+      await this.persistBaseline();
+
+      if (manual || mode === 'force') new Notice(T.noticeSyncCompleteFor(acc.name, syncedCount));
     } catch (err) {
       if (err instanceof MemosAuthError) { new Notice(T.noticeAuthFailedFor(acc.name, err.status)); return; }
       new Notice(T.noticeSyncFailedFor(acc.name, err instanceof Error ? err.message : String(err)));
+    } finally {
+      progress.hide();
+      this.currentCancelToken = null;
     }
   }
 
@@ -2318,23 +4588,17 @@ export default class MemosSyncPlugin extends Plugin {
         return;
       }
       const { memos, baseUrl } = await this.fetchMemosFromServer();
-
-      // If the server returned no Memos at all, the problem is almost certainly
-      // the access token (empty/invalid) rather than the selected date — tell
-      // the user explicitly instead of a generic "not found for <file>".
       if (memos.length === 0) {
         new Notice(T.noticeNoServerMemosFor(acc.name));
         return;
       }
 
-      // Determine which dates this file represents: by its location, using the
-      // current date-folder template. We rebuild the expected date by scanning
-      // the memo data for the date whose built path equals this file path.
-      const byDate: Record<string, { ts: number; content: string; timeStr: string; attLinks: string[]; id: string }[]> = {};
+      const byDate: Record<string, { ts: number; content: string; timeStr: string; attLinks: string[]; id: string; remoteUpdated?: number }[]> = {};
       for (const m of memos) {
         const rawTime = m.createTime || m.displayTime;
         if (!rawTime) continue;
         const dt = typeof rawTime === 'string' ? new Date(rawTime) : new Date(Number(rawTime) * 1000);
+        if (isNaN(dt.getTime())) continue;
         if (this.buildNotePath(dt) !== file.path) continue;
 
         const resources = m.attachments || m.resources || [];
@@ -2349,11 +4613,10 @@ export default class MemosSyncPlugin extends Plugin {
 
         const hh = String(dt.getHours()).padStart(2, '0');
         const min = String(dt.getMinutes()).padStart(2, '0');
-        const timeStr = `${hh}:${min}`;
-
-        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        const timeStr = hh + ':' + min;
+        const key = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
         if (!byDate[key]) byDate[key] = [];
-        byDate[key].push({ ts: dt.getTime(), content, timeStr, attLinks, id: this.memoId(m) });
+        byDate[key].push({ ts: dt.getTime(), content, timeStr, attLinks, id: this.memoId(m) || '', remoteUpdated: this.memoUpdatedEpoch(m) });
       }
 
       const keys = Object.keys(byDate);
@@ -2361,10 +4624,13 @@ export default class MemosSyncPlugin extends Plugin {
         new Notice(T.noticePullNoMemosFor(acc.name, file.basename));
         return;
       }
+      let totalConflicts = 0;
       for (const key of keys) {
         const items = byDate[key].sort((a, b) => a.ts - b.ts);
-        await this.upsertNoteBlock(file.path, key, this.buildMemoBlock(items));
+        totalConflicts += await this.upsertNoteBlockMerged(file.path, key, items, acc);
       }
+      await this.persistBaseline();
+      if (totalConflicts > 0) new Notice(T.noticeConflictsBackedUp(acc.name, totalConflicts), 8000);
       new Notice(T.noticePulledFor(acc.name, keys.length, file.basename));
     } catch (err) {
       if (err instanceof MemosAuthError) { new Notice(T.noticeAuthFailedFor(acc.name, err.status)); return; }
@@ -2419,10 +4685,24 @@ export default class MemosSyncPlugin extends Plugin {
       // marker block, push it as a single memo, and write it back with the id.
       if (!text.includes(startTag) || !text.includes(endTag)) {
         const { frontmatter, body } = this.splitFrontmatter(text);
-        const content = body.trim();
+        let content = body.trim();
         if (!content) {
           new Notice(T.noticeEmptyNote);
           return;
+        }
+        // New-note push: offer an optional AI step (polish / tags) via a prompt.
+        if (this.settings.ai.enabled) {
+          const choice = await new Promise<{ polish: boolean; tags: boolean } | null>((resolve) => {
+            new AiNewNotePromptModal(this.app, resolve).open();
+          });
+          if (choice && (choice.polish || choice.tags)) {
+            const kind: AiTaskKind = choice.polish && choice.tags ? 'both' : (choice.tags ? 'tags' : 'polish');
+            const result = await this.runAiTask(kind, content);
+            if (result != null) {
+              if (kind === 'tags') { content = looksLikeTagLine(result) ? appendTagsToBody(content, result) : content; }
+              else content = result;
+            }
+          }
         }
         const fm = frontmatter && !frontmatter.endsWith('\n') ? `${frontmatter}\n` : frontmatter;
         const newText = `${fm}${startTag}\n${content}\n${endTag}\n`;
@@ -2507,6 +4787,7 @@ export default class MemosSyncPlugin extends Plugin {
             content: this.encodeBlankLinesForMemos(p.memoContent),
             attachmentNames: p.attachmentNames,
             newlyUploaded: p.newlyUploaded || [],
+            hadLocalRefs: this.findLocalAttachments(rawContent).length > 0,
           };
         };
         // Perform the actual write for this entry. Returns {id} on success,
@@ -2518,10 +4799,14 @@ export default class MemosSyncPlugin extends Plugin {
         //     otherwise CREATE.
         const doWrite = async (
           entryId: string | null, content: string, noteContent: string,
-          attachmentNames: string[], freshlyUploaded: string[],
+          attachmentNames: string[], freshlyUploaded: string[], hadLocalRefs: boolean,
         ): Promise<{ id: string | null; kind: 'updated' | 'created' | 'skipped' }> => {
           if (entryId) {
-            const ok = await this.updateMemo(baseUrl, entryId, content, attachmentNames, entrySecs);
+            // Declarative attachment set on update: send current (even empty) so
+            // removals unbind; skip empty only when resolution actually failed.
+            const plan = decideAttachmentUpdate(true, attachmentNames, hadLocalRefs);
+            const declare = this.active.pushAttachments && plan.mask === 'content,attachments';
+            const ok = await this.updateMemo(baseUrl, entryId, content, plan.attachments || [], entrySecs, declare);
             if (ok) return { id: entryId, kind: 'updated' };
             // A failed update due to a stale attachment uid is retried by the
             // caller; a failed update for another reason also falls through to a
@@ -2552,7 +4837,7 @@ export default class MemosSyncPlugin extends Plugin {
           written.push({ text: this.renderEntry(entryTimeStr, prepared.noteContent, existingId), id: existingId });
           continue;
         }
-        let res = await doWrite(entry.id, prepared.content, prepared.noteContent, prepared.attachmentNames, prepared.newlyUploaded);
+        let res = await doWrite(entry.id, prepared.content, prepared.noteContent, prepared.attachmentNames, prepared.newlyUploaded, prepared.hadLocalRefs);
         // If the write failed because a cached attachment uid no longer exists
         // on the server (attachment-map is stale), drop those uids, re-upload
         // ALL attachments fresh, and retry ONCE. This is what previously left
@@ -2560,7 +4845,7 @@ export default class MemosSyncPlugin extends Plugin {
         if (res.id === null && this.isAttachmentNotFoundError(this.lastWriteError) && this.active.pushAttachments && prepared.attachmentNames.length > 0) {
           for (const u of prepared.attachmentNames) this.invalidateAttachmentUid(u);
           prepared = await prepare(true);
-          res = await doWrite(entry.id, prepared.content, prepared.noteContent, prepared.attachmentNames, prepared.newlyUploaded);
+          res = await doWrite(entry.id, prepared.content, prepared.noteContent, prepared.attachmentNames, prepared.newlyUploaded, prepared.hadLocalRefs);
         }
 
         if (res.kind === 'updated') { updated++; changed = true; remoteContentById.set(res.id as string, prepared.content); remoteContents.add(prepared.content); }
@@ -2798,16 +5083,24 @@ export default class MemosSyncPlugin extends Plugin {
     if (!text.includes(startTag) || !text.includes(endTag)) return;
     const blockBody = items
       .map((i) => {
-        // Strip any existing entry-level id comments so we never emit duplicates.
-        // NOTE: do NOT touch %%memos-att:...%% — those are per-image inline markers
-        // that live inside i.text and must be preserved.
-        const clean = i.text.replace(/%%memos-id:[^%]+%%/g, '').replace(/\n+$/, '');
-        return i.id ? `${clean}\n${this.idComment(i.id)}` : clean;
+        // Strip any existing entry-level id / hash comments so we never emit
+        // duplicates. NOTE: do NOT touch %%memos-att:...%% — those are per-image
+        // inline markers inside i.text and must be preserved.
+        const clean = i.text
+          .replace(/%%memos-id:[^%]+%%/g, '')
+          .replace(/%%memos-hash:[^%]*%%/g, '')
+          .replace(/\n+$/, '');
+        // Record a body hash (F1) so the next pull can tell a plugin-written
+        // entry from a user-edited one and avoid false conflicts.
+        // (body hash now tracked in the data-side baseline, not in the note)
+        const parts = [clean];
+        if (i.id) parts.push(this.idComment(i.id));
+        return parts.join('\n');
       })
       .join('\n');
-    const wrapped = `${startTag}\n${blockBody}\n${endTag}`;
-    const regex = new RegExp(`${this.escapeRegex(startTag)}[\\s\\S]*?${this.escapeRegex(endTag)}`);
-    const newText = text.replace(regex, wrapped);
+    const wrapped = startTag + '\n' + blockBody + '\n' + endTag;
+    const regex = new RegExp(this.escapeRegex(startTag) + '[\\s\\S]*?' + this.escapeRegex(endTag));
+    const newText = text.replace(regex, () => wrapped);
     if (newText !== text) await this.app.vault.modify(file, newText);
   }
 
@@ -2880,7 +5173,7 @@ export default class MemosSyncPlugin extends Plugin {
    * `createSeconds` is given we also correct create_time; if that variant fails
    * we retry content-only. Returns true on success.
    */
-  private async updateMemo(baseUrl: string, id: string, content: string, attachmentNames: string[] = [], createSeconds: number | null = null): Promise<boolean> {
+  private async updateMemo(baseUrl: string, id: string, content: string, attachmentNames: string[] = [], createSeconds: number | null = null, declareAttachments = false): Promise<boolean> {
     const headers = {
       Authorization: 'Bearer ' + this.getAccessToken(),
       'Content-Type': 'application/json'
@@ -2894,7 +5187,10 @@ export default class MemosSyncPlugin extends Plugin {
     // masking only `content` does NOT (re)bind a newly-uploaded uid. So when the
     // entry has attachments the primary attempts use updateMask content,attachments.
     this.lastWriteError = "";
-    const attField = attachmentNames.length > 0 ? attachmentNames.map((name) => ({ name })) : undefined;
+    // When declareAttachments is true (an UPDATE), ALWAYS include the attachments
+    // field — even as [] — so removing an attachment actually unbinds it on the
+    // server. Omitting it (mask=content only) leaves the old set bound.
+    const attField = (attachmentNames.length > 0 || declareAttachments) ? attachmentNames.map((name) => ({ name })) : undefined;
     const attempts: { path: string; method: string; body: string }[] = [];
     if (createTime) {
       attempts.push({
@@ -3036,8 +5332,26 @@ class MemosSyncSettingTab extends PluginSettingTab {
           heading: T.headBehavior,
           items: [
             { name: T.syncOnStartupName, desc: T.syncOnStartupDesc, control: { type: 'toggle', key: 'syncOnStartup' } },
+            { name: T.startupDelayName, desc: T.startupDelayDesc, control: { type: 'number', key: 'startupSyncDelaySec', defaultValue: 3 } },
+            { name: T.skipIfSyncedName, desc: T.skipIfSyncedDesc, control: { type: 'toggle', key: 'skipIfSyncedToday' } },
             { name: T.autoSyncName, desc: T.autoSyncDesc, control: { type: 'number', key: 'autoSyncInterval', defaultValue: 0 } },
             { name: T.debugLogName, desc: T.debugLogDesc, control: { type: 'toggle', key: 'debugLog' } }
+          ]
+        },
+        // AI cleanup + maintenance use custom renderers so they look identical
+        // on 1.13+ (declarative path) and on the legacy display() path.
+        {
+          type: 'group',
+          heading: '',
+          items: [
+            { name: '', render: (setting) => { setting.settingEl.addClass('memos-sync-fullwidth'); this.renderAiSection(setting.settingEl); } }
+          ]
+        },
+        {
+          type: 'group',
+          heading: '',
+          items: [
+            { name: '', render: (setting) => { setting.settingEl.addClass('memos-sync-fullwidth'); this.renderMaintenance(setting.settingEl); } }
           ]
         }
       ];
@@ -3102,6 +5416,22 @@ class MemosSyncSettingTab extends PluginSettingTab {
         .setDesc(T.debugLogDesc)
         .addToggle((t) => t.setValue(this.plugin.settings.debugLog)
           .onChange(async (v) => { this.plugin.settings.debugLog = v; await this.plugin.saveSettings(); }));
+      new Setting(containerEl)
+        .setName(T.startupDelayName)
+        .setDesc(T.startupDelayDesc)
+        .addText((text) => text.setPlaceholder('3').setValue(String(this.plugin.settings.startupSyncDelaySec))
+          .onChange(async (v) => {
+            const p = parseInt(v, 10);
+            this.plugin.settings.startupSyncDelaySec = isNaN(p) || p < 0 ? 0 : p;
+            await this.plugin.saveSettings();
+          }));
+      new Setting(containerEl)
+        .setName(T.skipIfSyncedName)
+        .setDesc(T.skipIfSyncedDesc)
+        .addToggle((t) => t.setValue(this.plugin.settings.skipIfSyncedToday)
+          .onChange(async (v) => { this.plugin.settings.skipIfSyncedToday = v; await this.plugin.saveSettings(); }));
+      this.renderAiSection(containerEl);
+      this.renderMaintenance(containerEl);
     } else {
       this.renderAccountPage(containerEl);
     }
@@ -3323,6 +5653,16 @@ class MemosSyncSettingTab extends PluginSettingTab {
           draft.syncDaysLimit = isNaN(p) || p < 0 ? 0 : p;
         }));
 
+    new Setting(host).setName(T.headFilters).setHeading();
+    new Setting(host)
+      .setName(T.includeTagsName).setDesc(T.includeTagsDesc)
+      .addText((text) => text.setPlaceholder('work, life').setValue(draft.includeTags || '').onChange((v) => { draft.includeTags = v; }));
+    new Setting(host)
+      .setName(T.excludeTagsName).setDesc(T.excludeTagsDesc)
+      .addText((text) => text.setPlaceholder('spam, private').setValue(draft.excludeTags || '').onChange((v) => { draft.excludeTags = v; }));
+    new Setting(host)
+      .setName(T.skipArchivedName).setDesc(T.skipArchivedDesc)
+      .addToggle((tt) => tt.setValue(draft.skipArchivedMemos).onChange((v) => { draft.skipArchivedMemos = v; }));
     const buttons = host.createDiv({ cls: 'modal-button-container' });
     buttons.setCssStyles({ marginTop: '12px' });
     buttons.createEl('button', { text: T.accountCancelButton })
@@ -3357,6 +5697,216 @@ class MemosSyncSettingTab extends PluginSettingTab {
       .setName(T.resetMarkersName)
       .setDesc(T.resetMarkersDesc)
       .addButton((btn) => btn.setButtonText(T.resetButton).onClick(() => { void this.resetMarkers(); }));
+  }
+
+  /** F10: AI cleanup settings section (imperative; used on the display() path). */
+  private renderAiSection(host: HTMLElement) {
+    host.empty();
+    new Setting(host).setName(T.aiSectionName).setHeading();
+    const ai = this.plugin.settings.ai;
+
+    new Setting(host)
+      .setName(T.aiEnabledName).setDesc(T.aiEnabledDesc)
+      .addToggle((tt) => tt.setValue(ai.enabled).onChange(async (v) => { ai.enabled = v; await this.plugin.saveSettings(); this.refresh(); }));
+
+    if (!ai.enabled) {
+      const hint = host.createEl('p', { cls: 'setting-item-description', text: T.aiDisabledHint });
+      hint.setCssStyles({ whiteSpace: 'normal' });
+      return;
+    }
+
+    const defaults: Record<AiProvider, string> = {
+      lmstudio: 'http://localhost:1234',
+      deepseek: 'https://api.deepseek.com',
+      openai: 'https://api.openai.com',
+      custom: '',
+    };
+
+    new Setting(host)
+      .setName(T.aiProviderName).setDesc(T.aiProviderDesc)
+      .addDropdown((dd) => {
+        dd.addOption('openai', 'OpenAI');
+        dd.addOption('deepseek', 'DeepSeek');
+        dd.addOption('lmstudio', 'LM Studio');
+        dd.addOption('custom', T.aiProviderCustom);
+        dd.setValue(ai.provider);
+        dd.onChange(async (v) => {
+          const prev = defaults[ai.provider];
+          ai.provider = v as AiProvider;
+          // Auto-fill the base URL when empty or still the previous provider's default.
+          const cur = (ai.apiBaseUrl || '').trim();
+          if (!cur || cur === prev) ai.apiBaseUrl = defaults[ai.provider];
+          await this.plugin.saveSettings();
+          this.refresh();
+        });
+      });
+
+    new Setting(host)
+      .setName(T.aiBaseUrlName).setDesc(T.aiBaseUrlDesc)
+      .addText((text) => text.setPlaceholder(defaults[ai.provider] || 'https://api.openai.com').setValue(ai.apiBaseUrl).onChange(async (v) => { ai.apiBaseUrl = v.trim(); await this.plugin.saveSettings(); }));
+
+    new Setting(host)
+      .setName(T.aiKeyName).setDesc(T.aiKeyDesc)
+      .addText((text) => { text.inputEl.type = 'password'; text.setPlaceholder('sk-...').setValue(ai.apiKey).onChange(async (v) => { ai.apiKey = v.trim(); await this.plugin.saveSettings(); }); });
+
+    // Model row: text input backed by a datalist filled from "Fetch models".
+    const modelSetting = new Setting(host).setName(T.aiModelName).setDesc(T.aiModelDesc);
+    modelSetting.addButton((btn) => btn.setButtonText(T.aiFetchModelsButton).onClick(async () => {
+      btn.setDisabled(true);
+      btn.setButtonText(T.aiFetching);
+      try {
+        const r = await this.plugin.fetchAiModels();
+        if (r.success) {
+          aiFetchedModels = r.models;
+          // Let the user pick a model from a list (popup) instead of only a count.
+          new ModelPickModal(this.app, r.models, ai.modelName, (picked) => {
+            if (picked) { ai.modelName = picked; void this.plugin.saveSettings().then(() => this.refresh()); }
+            else this.refresh();
+          }).open();
+        } else {
+          new Notice(T.aiFetchModelsFailed(r.message || ''));
+        }
+      } finally { btn.setDisabled(false); btn.setButtonText(T.aiFetchModelsButton); }
+    }));
+    modelSetting.addText((text) => {
+      const listId = 'memos-sync-ai-models';
+      text.setPlaceholder('gpt-4o-mini').setValue(ai.modelName).onChange(async (v) => { ai.modelName = v.trim(); await this.plugin.saveSettings(); });
+      text.inputEl.setAttr('list', listId);
+      const dl = modelSetting.controlEl.createEl('datalist', { attr: { id: listId } });
+      for (const m of aiFetchedModels) dl.createEl('option', { attr: { value: m } });
+    });
+
+    // Test connection row with inline status.
+    const testSetting = new Setting(host).setName(T.aiTestName).setDesc(T.aiTestDesc);
+    const status = testSetting.descEl.createDiv({ cls: 'memos-sync-ai-status' });
+    status.setCssStyles({ marginTop: '6px', whiteSpace: 'normal', fontSize: '0.9em' });
+    testSetting.addButton((btn) => btn.setButtonText(T.aiTestButton).onClick(async () => {
+      btn.setDisabled(true);
+      btn.setButtonText(T.aiTesting);
+      status.setText('');
+      status.removeClass('mod-warning'); status.removeClass('mod-success');
+      try {
+        const r = await this.plugin.testAi();
+        status.setText(r.message);
+        status.addClass(r.success ? 'mod-success' : 'mod-warning');
+      } finally { btn.setDisabled(false); btn.setButtonText(T.aiTestButton); }
+    }));
+
+    // (The old auto-summary / auto-tags toggles are gone: AI is now manual —
+    // the task kind (polish / tags / both) is chosen per-run in the prompt.)
+    const lang: 'zh' | 'en' = LANG === 'zh' ? 'zh' : 'en';
+    const makePromptArea = (
+      name: string, desc: string,
+      get: () => string, set: (v: string) => void,
+      defaultFor: () => string,
+    ) => {
+      const setting = new Setting(host).setName(name).setDesc(desc);
+      let taComp: any = null;
+      const ta = setting.addTextArea((a) => {
+        taComp = a;
+        a.setValue(get() || defaultFor());
+        a.inputEl.rows = 6;
+        a.onChange(async (v) => {
+          const text = v.trim();
+          // Store '' when it equals the built-in default (so the default stays visible/live).
+          set(text === defaultFor().trim() ? '' : v);
+          await this.plugin.saveSettings();
+        });
+      });
+      setting.addButton((b) => b.setButtonText(T.aiResetPromptButton).onClick(async () => {
+        set(''); await this.plugin.saveSettings(); taComp?.setValue(defaultFor());
+      }));
+      if (!get()) setting.descEl.createDiv({ cls: 'setting-item-description', text: T.aiPromptDefaultNote });
+      return setting;
+    };
+    makePromptArea(T.aiPolishPromptName, T.aiPolishPromptDesc,
+      () => ai.polishPrompt, (v) => { ai.polishPrompt = v; },
+      () => defaultAiTaskPrompt('polish', lang));
+    makePromptArea(T.aiTagsPromptName, T.aiTagsPromptDesc,
+      () => ai.tagsPrompt, (v) => { ai.tagsPrompt = v; },
+      () => defaultAiTaskPrompt('tags', lang));
+  }
+
+  /** F12: maintenance — open conflict backups, clean old backups, clear ignore list. */
+  private renderMaintenance(host: HTMLElement) {
+    host.empty();
+    new Setting(host).setName(T.maintenanceName).setHeading();
+    let ignoredCount = 0;
+    new Setting(host)
+      .setName(T.openConflictsName).setDesc(T.openConflictsDesc)
+      .addButton((btn) => btn.setButtonText(T.openButton).onClick(() => {
+        const dirs = this.conflictDirs();
+        if (dirs.length === 0) { new Notice(T.noConflictsFound); return; }
+        const full = (this.app.vault.adapter as unknown as { getFullPath?: (p: string) => string }).getFullPath;
+        void (async () => {
+          try {
+            const anyWin = window as unknown as { require?: (m: string) => { shell?: { openPath?: (p: string) => Promise<void> } } };
+            const electron = anyWin.require ? anyWin.require('electron') : null;
+            const p0 = typeof full === 'function' ? full.call(this.app.vault.adapter, dirs[0]) : dirs[0];
+            if (electron?.shell?.openPath) await electron.shell.openPath(p0);
+            else new Notice(dirs[0]);
+          } catch { new Notice(dirs[0]); }
+        })();
+      }));
+    new Setting(host)
+      .setName(T.cleanBackupsName).setDesc(T.cleanBackupsDesc)
+      .addButton((btn) => btn.setButtonText(T.cleanBackupsButton).onClick(async () => {
+        const days = this.plugin.settings.cleanupBackupsDays;
+        const n = await this.cleanBackups(days);
+        new Notice(T.cleanBackupsDone(n));
+      }));
+    const clearSetting = new Setting(host)
+      .setName(T.clearIgnoredName).setDesc(T.clearIgnoredDesc(ignoredCount))
+      .addButton((btn) => btn.setButtonText(T.clearIgnoredButton).setWarning().onClick(async () => {
+        await this.plugin.clearIgnoredAll();
+        new Notice(T.clearIgnoredDone);
+        this.refresh();
+      }));
+    // Fill the ignored count asynchronously (each account's state lives in its sidecar).
+    void this.plugin.countIgnoredAll().then((n) => {
+      ignoredCount = n;
+      clearSetting.setDesc(T.clearIgnoredDesc(n));
+    });
+  }
+
+  /** All existing _conflicts folders under any account's targetFolder. */
+  private conflictDirs(): string[] {
+    const dirs: string[] = [];
+    const roots = new Set<string>();
+    for (const acc of this.plugin.settings.accounts) {
+      const r = (acc.targetFolder || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      if (r) roots.add(r);
+    }
+    for (const root of roots) {
+      const stack = [root];
+      while (stack.length) {
+        const cur = stack.pop() as string;
+        const folder = this.app.vault.getAbstractFileByPath(cur);
+        const children = (folder as unknown as { children?: Array<{ path: string; children?: unknown[] }> })?.children;
+        if (!Array.isArray(children)) continue;
+        for (const ch of children) {
+          if (Array.isArray((ch as { children?: unknown[] }).children)) {
+            if (ch.path && /\/_conflicts$/.test(ch.path)) dirs.push(ch.path);
+            stack.push(ch.path);
+          }
+        }
+      }
+    }
+    return Array.from(new Set(dirs));
+  }
+
+  /** Delete conflict backup files older than `days` (0 = all). Returns count removed. */
+  private async cleanBackups(days: number): Promise<number> {
+    const cutoff = days > 0 ? Date.now() - days * 86400 * 1000 : Infinity;
+    let removed = 0;
+    const files = this.app.vault.getMarkdownFiles ? this.app.vault.getMarkdownFiles() : this.app.vault.getFiles();
+    for (const f of files) {
+      if (!/\/_conflicts\//.test(f.path)) continue;
+      const isOld = days <= 0 ? true : (f.stat ? f.stat.mtime < cutoff : false);
+      if (!isOld) continue;
+      try { await this.app.vault.delete(f, true); removed++; } catch { /* ignore */ }
+    }
+    return removed;
   }
 
   /** Render a marker text input row (shared by declarative and legacy paths). */

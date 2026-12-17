@@ -38,3 +38,53 @@
   font-size: 1.1em;
   padding: 2px 8px;
 }
+
+/* "Memos AI" panel: AI tag generation entry picker. */
+.memos-sync-ai-tag-section h4 {
+  margin: 0 0 4px 0;
+}
+.memos-sync-ai-tag-section .memos-sync-ai-tag-list {
+  border-top: 1px solid var(--background-modifier-border);
+}
+.memos-sync-ai-tag-entry-label {
+  white-space: nowrap;
+}
+.memos-sync-ai-tag-entry-id {
+  white-space: nowrap;
+}
+
+/* AI tag review modal (multiple memo entry tag lists). */
+.memos-sync-tag-review-modal .modal-content {
+  max-width: 640px;
+}
+.memos-sync-tag-review-chip input[type="text"] {
+  min-width: 0;
+}
+.memos-sync-tag-review-add input[type="text"] {
+  min-width: 0;
+}
+
+/* Memos AI panel: toolbar + prompt management (提示词管理). */
+.memos-sync-ai-prompt-admin {
+  margin-top: 8px;
+}
+.memos-sync-ai-prompt-admin h4 {
+  margin: 0 0 4px 0;
+}
+.memos-sync-ai-prompt-details textarea {
+  font-family: var(--font-monospace);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+}
+.memos-sync-ai-prompt-details summary {
+  cursor: pointer;
+}
+
+/* AI polish review modal. */
+.memos-sync-polish-review-modal .modal-content {
+  max-width: 640px;
+}
+.memos-sync-polish-review-modal textarea {
+  width: 100%;
+  font-size: 0.95em;
+}
