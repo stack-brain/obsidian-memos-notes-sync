@@ -135,7 +135,7 @@ export function decodeEntities(s: string): string {
     // Generic numeric entities: decimal (`&#10;`) or hex (`&#xA;`).
     // Memos encodes newlines/tabs as `&#10;` / `&#9;` in rich text — decode so
     // they become real characters instead of leaking into the note verbatim.
-    .replace(/&#(x[0-9a-fA-F]+|[0-9]+);/g, (m, code) => {
+    .replace(/&#(x[0-9a-fA-F]+|[0-9]+);/g, (m: string, code: string): string => {
       const n = code[0].toLowerCase() === 'x' ? parseInt(code.slice(1), 16) : parseInt(code, 10);
       if (!Number.isFinite(n) || n < 0 || n > 0x10ffff) return m;
       try { return String.fromCodePoint(n); } catch { return m; }
@@ -1443,7 +1443,7 @@ export async function mapWithConcurrency<T, R>(
   worker: (item: T, index: number) => Promise<R>,
 ): Promise<Array<{ ok: true; value: R } | { ok: false; error: string }>> {
   const n = items.length;
-  const results: Array<{ ok: true; value: R } | { ok: false; error: string }> = new Array(n);
+  const results: Array<{ ok: true; value: R } | { ok: false; error: string }> = new Array<{ ok: true; value: R } | { ok: false; error: string }>(n);
   if (n === 0) return results;
   const size = Math.max(1, Math.min(Math.floor(limit) || 1, n));
   let next = 0;

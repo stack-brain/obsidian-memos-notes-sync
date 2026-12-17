@@ -1,7 +1,7 @@
 import {
   App, Plugin, PluginSettingTab, Setting, Notice, Modal,
   requestUrl, normalizePath, TFolder, TFile, AbstractInputSuggest,
-  getLanguage, MarkdownView, SettingDefinitionItem, ItemView, WorkspaceLeaf, setIcon
+  getLanguage, MarkdownView, SettingDefinitionItem, ItemView, WorkspaceLeaf, TextAreaComponent
 } from 'obsidian';
 
 import {
@@ -1840,7 +1840,7 @@ class AiLogItemView extends ItemView {
   }
 
   private renderPromptAdmin(): void {
-    const host = this.contentEl.querySelector('.memos-sync-ai-prompt-host') as HTMLElement | null;
+    const host = this.contentEl.querySelector<HTMLElement>('.memos-sync-ai-prompt-host');
     if (!host) return;
     host.empty();
     const box = host.createDiv({ cls: 'memos-sync-ai-prompt-admin' });
@@ -1865,7 +1865,7 @@ class AiLogItemView extends ItemView {
     // <details> — 默认折叠
     const details = box.createEl('details', { cls: 'memos-sync-ai-prompt-details' });
     if (this.promptOpen) details.setAttr('open', '');
-    details.addEventListener('toggle', () => { this.promptOpen = (details as HTMLDetailsElement).open; });
+    details.addEventListener('toggle', () => { this.promptOpen = details.open; });
     details.createEl('summary', { text: this.promptOpen ? T.aiPromptAdminToggleHide : T.aiPromptAdminToggleShow });
 
     const ta = details.createEl('textarea', { cls: 'memos-sync-ai-prompt-textarea' });
@@ -1888,28 +1888,32 @@ class AiLogItemView extends ItemView {
 
     const btns = details.createDiv({ cls: 'memos-sync-ai-prompt-btns' });
     btns.setCssStyles({ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' });
-    btns.createEl('button', { text: T.aiPromptAdminOverrideBtn, cls: 'mod-cta' }).addEventListener('click', async () => {
-      const text = ta.value;
-      if (kind === 'tags') this.plugin.settings.ai.tagsPrompt = text;
-      else this.plugin.settings.ai.polishPrompt = text;
-      delete this.promptDraft[kind];
-      await this.plugin.saveSettings();
-      new Notice(T.aiPromptAdminOverrideDone);
-      this.renderPromptAdmin();
+    btns.createEl('button', { text: T.aiPromptAdminOverrideBtn, cls: 'mod-cta' }).addEventListener('click', () => {
+      void (async () => {
+        const text = ta.value;
+        if (kind === 'tags') this.plugin.settings.ai.tagsPrompt = text;
+        else this.plugin.settings.ai.polishPrompt = text;
+        delete this.promptDraft[kind];
+        await this.plugin.saveSettings();
+        new Notice(T.aiPromptAdminOverrideDone);
+        this.renderPromptAdmin();
+      })();
     });
-    btns.createEl('button', { text: T.aiPromptAdminResetBtn }).addEventListener('click', async () => {
-      if (kind === 'tags') this.plugin.settings.ai.tagsPrompt = '';
-      else this.plugin.settings.ai.polishPrompt = '';
-      delete this.promptDraft[kind];
-      await this.plugin.saveSettings();
-      new Notice(T.aiPromptAdminResetDone);
-      this.renderPromptAdmin();
+    btns.createEl('button', { text: T.aiPromptAdminResetBtn }).addEventListener('click', () => {
+      void (async () => {
+        if (kind === 'tags') this.plugin.settings.ai.tagsPrompt = '';
+        else this.plugin.settings.ai.polishPrompt = '';
+        delete this.promptDraft[kind];
+        await this.plugin.saveSettings();
+        new Notice(T.aiPromptAdminResetDone);
+        this.renderPromptAdmin();
+      })();
     });
   }
 
   /** Build the "AI: generate tags (current note)" block: a checkbox per memo entry. */
   private async renderTagSection(): Promise<void> {
-    const host = this.contentEl.querySelector('.memos-sync-ai-tag-host') as HTMLElement | null;
+    const host = this.contentEl.querySelector<HTMLElement>('.memos-sync-ai-tag-host');
     if (!host) return;
     host.empty();
     const box = host.createDiv({ cls: 'memos-sync-ai-tag-section' });
@@ -1986,7 +1990,7 @@ class AiLogItemView extends ItemView {
     try {
       await this.plugin.generateTagsForEntries(file, Array.from(this.tagSel), (d, t) => {
         this.tagProgress = T.aiTagGenerating(d, t);
-        const el = this.contentEl.querySelector('.memos-sync-ai-tag-progress') as HTMLElement | null;
+        const el = this.contentEl.querySelector<HTMLElement>('.memos-sync-ai-tag-progress');
         if (el) el.setText(this.tagProgress);
       }, this.promptOverrideFor('tags'));
     } finally {
@@ -2005,7 +2009,7 @@ class AiLogItemView extends ItemView {
     try {
       await this.plugin.generatePolishForEntries(file, Array.from(this.tagSel), (d, t) => {
         this.tagProgress = T.aiPolishGenerating(d, t);
-        const el = this.contentEl.querySelector('.memos-sync-ai-tag-progress') as HTMLElement | null;
+        const el = this.contentEl.querySelector<HTMLElement>('.memos-sync-ai-tag-progress');
         if (el) el.setText(this.tagProgress);
       }, this.promptOverrideFor('polish'));
     } finally {
@@ -3989,7 +3993,7 @@ export default class MemosSyncPlugin extends Plugin {
       const inputs: AiTagEntryInput[] = [];
       for (let i = 0; i < drafts.length; i++) {
         const r = results[i];
-        const tags = r && r.ok ? (r.value as string[]) : [];
+        const tags = r && r.ok ? r.value : [];
         if (tags.length === 0) continue;
         inputs.push({
           index: drafts[i].index,
@@ -4500,14 +4504,13 @@ export default class MemosSyncPlugin extends Plugin {
         restoreIds,
       });
 
-      const byId = new Map(selects.map((s) => [s.id, s]));
       const grouped: Record<string, { ts: number; content: string; timeStr: string; attLinks: string[]; id: string; date: Date; remoteUpdated?: number }[]> = {};
       let syncedCount = 0;
       const pulledIds: string[] = [];
 
       for (const sel of chosen) {
         if (token.isCancelled) { new Notice(T.noticeSyncCancelled(acc.name)); return; }
-        const raw = memos.find((mm) => this.memoId(mm) === sel.id) as MemoItem | undefined;
+        const raw = memos.find((mm) => this.memoId(mm) === sel.id);
         if (!raw) continue;
         const rawTime = raw.createTime || raw.displayTime;
         const dt = typeof rawTime === 'string' ? new Date(rawTime) : new Date(Number(rawTime) * 1000);
@@ -5389,6 +5392,11 @@ class MemosSyncSettingTab extends PluginSettingTab {
   // getSettingDefinitions() handles 1.13+; this fallback keeps 1.8.7–1.12 working.
   // -------------------------------------------------------------------------
   display(): void {
+    this.renderLegacySettings();
+  }
+
+  /** Legacy (Obsidian < 1.13) imperative rendering — also used by refresh(). */
+  private renderLegacySettings(): void {
     const { containerEl } = this;
     containerEl.empty();
     if (this.view.mode === 'list') {
@@ -5443,7 +5451,7 @@ class MemosSyncSettingTab extends PluginSettingTab {
     if (typeof tab.update === 'function') {
       tab.update();
     } else {
-      this.display();
+      this.renderLegacySettings();
     }
   }
 
@@ -5504,19 +5512,21 @@ class MemosSyncSettingTab extends PluginSettingTab {
         const testBtn = actions.createEl('button', { text: T.testConnButton });
         const listStatus = card.createDiv({ cls: 'setting-item-description' });
         listStatus.setCssStyles({ marginTop: '6px', whiteSpace: 'normal', fontSize: '0.9em' });
-        testBtn.addEventListener('click', async () => {
-          testBtn.disabled = true;
-          listStatus.setText(T.testConnTesting);
-          listStatus.removeClass('mod-warning');
-          listStatus.removeClass('mod-success');
-          try {
-            const r = await this.plugin.testConnection(acc);
-            listStatus.setText(r.message);
-            listStatus.addClass(r.success ? 'mod-success' : 'mod-warning');
-            if (r.success && acc.apiFlavorResolved) void this.plugin.saveSettings();
-          } finally {
-            testBtn.disabled = false;
-          }
+        testBtn.addEventListener('click', () => {
+          void (async () => {
+            testBtn.disabled = true;
+            listStatus.setText(T.testConnTesting);
+            listStatus.removeClass('mod-warning');
+            listStatus.removeClass('mod-success');
+            try {
+              const r = await this.plugin.testConnection(acc);
+              listStatus.setText(r.message);
+              listStatus.addClass(r.success ? 'mod-success' : 'mod-warning');
+              if (r.success && acc.apiFlavorResolved) void this.plugin.saveSettings();
+            } finally {
+              testBtn.disabled = false;
+            }
+          })();
         });
         const delBtn = actions.createEl('button', { text: T.accountDeleteButton, cls: 'mod-warning' });
         delBtn.addEventListener('click', () => { void this.confirmDeleteAccount(acc); });
@@ -5801,8 +5811,8 @@ class MemosSyncSettingTab extends PluginSettingTab {
       defaultFor: () => string,
     ) => {
       const setting = new Setting(host).setName(name).setDesc(desc);
-      let taComp: any = null;
-      const ta = setting.addTextArea((a) => {
+      let taComp: TextAreaComponent | null = null;
+      setting.addTextArea((a) => {
         taComp = a;
         a.setValue(get() || defaultFor());
         a.inputEl.rows = 6;
@@ -5857,6 +5867,9 @@ class MemosSyncSettingTab extends PluginSettingTab {
       }));
     const clearSetting = new Setting(host)
       .setName(T.clearIgnoredName).setDesc(T.clearIgnoredDesc(ignoredCount))
+      // NOTE: keep setWarning() — its replacement is @since 1.13.0, newer than
+      // our minAppVersion 1.8.7 (obsidianmd/no-unsupported-api would error).
+      // The deprecation recommendation is acceptable while minAppVersion stays.
       .addButton((btn) => btn.setButtonText(T.clearIgnoredButton).setWarning().onClick(async () => {
         await this.plugin.clearIgnoredAll();
         new Notice(T.clearIgnoredDone);
@@ -5904,7 +5917,7 @@ class MemosSyncSettingTab extends PluginSettingTab {
       if (!/\/_conflicts\//.test(f.path)) continue;
       const isOld = days <= 0 ? true : (f.stat ? f.stat.mtime < cutoff : false);
       if (!isOld) continue;
-      try { await this.app.vault.delete(f, true); removed++; } catch { /* ignore */ }
+      try { await this.app.fileManager.trashFile(f); removed++; } catch { /* ignore */ }
     }
     return removed;
   }

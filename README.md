@@ -18,6 +18,7 @@ It supports both Memos API generations: the calendar-versioned **26.x** REST API
 - **Bidirectional, per file**: pull the remote memos for a day into a note, or push a note back to Memos. Entries already carrying a `%%memos-id%%` are **updated in place** (no duplicates); new entries are created.
 - **Attachment round-trip**: download remote images/files locally and upload local attachments to Memos, keeping a stable local↔remote mapping so re-pushes never duplicate attachments.
 - **Automatic sync**: optional sync-on-startup and a background sync interval, plus a sync-days window to bound how much history is pulled.
+- **AI polish & tags (Memos AI panel)**: pick memo entries from the sync block in the side panel, then **generate tags** or **polish the text** for them (at most 3 requests in flight; as soon as any one finishes the next is sent). When all are done a review dialog opens (all tags ticked by default; edit / delete / add), then write to the note or write + push to Memos. The panel also manages the task prompts.
 
 ## Features in detail
 
@@ -60,6 +61,25 @@ It supports both Memos API generations: the calendar-versioned **26.x** REST API
 - **Clear error reporting**: distinguishes missing config, an invalid/expired token (HTTP 401/403), a server that returns **0 memos** (empty account or bad token), and "no memos for this date".
 - **Entry points**: a ribbon icon ("Sync Memos"), command-palette commands, and a right-click file-menu with *pull this file* / *push this file* / *push selection*.
 
+### AI (the Memos AI panel)
+
+First enable **AI cleanup** in *Settings → Memos Notes Sync → AI cleanup* and fill in the provider, API base URL, API key and model (an OpenAI-compatible `/chat/completions` endpoint); *Test AI connection* verifies it.
+
+Run **Open the Memos AI panel** from the command palette to open the right-side Memos AI panel:
+
+- **AI: generate tags / polish (current note)**: lists the memo entries inside the current note's sync block (multi-select). Only the entry text **inside the sync block** is sent to the AI — never the rest of the note.
+  - **Generate tags**: tag candidates for the selected entries; **Polish text**: rewrites the selected entries.
+  - With multiple entries, calls run **concurrently — at most 3 requests in flight**: as soon as any request finishes the next one is sent, until all are done.
+  - **After all finish** a review dialog opens: all generated tags are ticked by default, one tag list per entry (titled with the memo id + creation time); you can untick, edit or delete generated tags, or add your own.
+  - The dialog must be closed by hand (clicking the backdrop does not dismiss it). **Confirm (write locally)** overwrites the tag position of the entry with that memoId; **Confirm and push** also pushes each memo entry **separately** to Memos (multiple entries in one note are pushed individually).
+  - “Polish text” uses the same review flow (edit the polished text before confirming).
+- **Toolbar**: **Refresh** (re-read the note's memo entry list), **Clear call log** (clear this session's AI call records).
+- **Prompt management**: folded by default; expands to show the system prompt of the current function (generate tags / polish) — the default or the one saved in settings. You can edit it: by default the edit applies to this panel only (**no overwrite**; lost when the panel is reopened). **Overwrite settings prompt** saves it to settings; **Roll back to default prompt** restores the built-in default.
+- **AI call log**: prompt / response, duration and model of every call, with cancel / undo / retry / push-to-Memos actions (session only, never written into notes).
+
+The command palette also has **AI: tidy a memo entry in this note**: pick one memo entry and choose Polish the text / Generate tags / Polish + tags.
+When pushing a brand-new note without a sync block yet, you can also ask AI to polish or tag it first.
+
 ## Installation
 
 ### From Obsidian Community Plugins
@@ -72,7 +92,7 @@ Search for **Memos Notes Sync** in *Settings → Community plugins → Browse* a
 
 ## Configuration
 
-Open *Settings → Memos Notes Sync*. The page lists your **Memos accounts** (add / edit / enable / delete), followed by the **global sync markers** and **sync behavior**.
+Open *Settings → Memos Notes Sync*. The page lists your **Memos accounts** (add / edit / enable / delete), followed by the **global sync markers**, **sync behavior**, **AI cleanup** and **maintenance**.
 
 ### Per-account settings (opened via "Add account" / "Edit")
 
@@ -99,6 +119,9 @@ Open *Settings → Memos Notes Sync*. The page lists your **Memos accounts** (ad
 | Sync behavior | **Sync on startup** | Sync all enabled accounts shortly after Obsidian opens. |
 | | **Background sync interval** | Minutes between periodic syncs of all enabled accounts (`0` = disabled). |
 | | **Debug logging** | Print every Memos request URL/status to the developer console (default off) — useful for diagnosing 404s. |
+| AI cleanup | **Enable AI cleanup / Provider / API base URL / API key / Model** | Configure the OpenAI-compatible chat-completions endpoint (used by “generate tags” and “polish”). |
+| | **Polish prompt / Tags prompt** | System prompt per task (editable, shows the built-in default); plus a “Reset prompt to default” button. |
+| | **Test AI connection** | Sends a tiny request to verify URL, key and model. |
 
 ## Usage
 
@@ -108,6 +131,7 @@ Open *Settings → Memos Notes Sync*. The page lists your **Memos accounts** (ad
 - **Push just part of a note**: select text, then **Push selection to Memos** (or right-click → *Memos: push selection*).
 - **Manage accounts**: *Settings → Memos Notes Sync* → add/edit/enable/delete accounts. Notices show the account name in brackets, e.g. `[Work] Pulling ...`.
 - **Getting 404s / wrong server version?**: run **Diagnose API connection (print request URLs)** from the command palette — it reports the status of both `/api` and `/api/v1` for the current account so you can pick the right **API version**, or enable **Debug logging** to see every request URL.
+- **AI tags / polish**: run **Open the Memos AI panel** from the command palette, tick the memo entries in the sync block, then click "Generate tags" or "Polish text (N selected)". Confirm the review dialog to write locally or push; edit the prompts in the panel's "Prompt management" section.
 
 The synced block in a note looks like this:
 
@@ -123,13 +147,17 @@ Each synced entry carries a hidden `%%memos-id:…%%` so later pushes update the
 
 ## Settings UI
 
-Accounts overview (add / edit / enable, plus global markers & sync behavior):
+Accounts overview (add / edit / enable, plus global markers, sync behavior & AI cleanup):
 
 ![Accounts overview](docs/images/settings-list-en.png)
 
 Editing a single account:
 
 ![Account edit page](docs/images/account-edit-en.png)
+
+The Memos AI panel (generate tags / polish, prompt management):
+
+![Memos AI panel](docs/images/memos-ai-panel-en.png)
 
 ## Development
 
