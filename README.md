@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) | **English**
 
-**Memos Notes Sync** is an Obsidian plugin that syncs your self-hosted [Memos](https://github.com/usememos/memos) into your vault as daily notes, and pushes your notes back as Memos — attachments included, with non-destructive updates that never touch the parts of a note you wrote yourself.
+**Memos Notes Sync** is an Obsidian plugin that syncs your self-hosted [Memos](https://github.com/usememos/memos) into your vault as daily notes, and pushes your notes back as Memos — attachments included, with non-destructive updates that never touch the parts of a note you wrote yourself. It also comes with built-in **AI polish & tagging** — in the **Memos AI panel** pick the memo entries inside the sync block and let an AI **generate tags** or **polish the text** for them, review the result, then write it back to the note or push it to Memos; or **when pushing a new note**, choose to let AI **polish the text** and/or **generate tags** before it is pushed to Memos.
 
 It supports both Memos API generations: the calendar-versioned **26.x** REST API under `/api/*` (e.g. `/api/memos`, `/api/attachments`) and the legacy **0.x** API under `/api/v1/*`. You pick the one your server uses **per account** in the settings (see "API version").
 
@@ -18,7 +18,9 @@ It supports both Memos API generations: the calendar-versioned **26.x** REST API
 - **Bidirectional, per file**: pull the remote memos for a day into a note, or push a note back to Memos. Entries already carrying a `%%memos-id%%` are **updated in place** (no duplicates); new entries are created.
 - **Attachment round-trip**: download remote images/files locally and upload local attachments to Memos, keeping a stable local↔remote mapping so re-pushes never duplicate attachments.
 - **Automatic sync**: optional sync-on-startup and a background sync interval, plus a sync-days window to bound how much history is pulled.
-- **AI polish & tags (Memos AI panel)**: pick memo entries from the sync block in the side panel, then **generate tags** or **polish the text** for them (at most 3 requests in flight; as soon as any one finishes the next is sent). When all are done a review dialog opens (all tags ticked by default; edit / delete / add), then write to the note or write + push to Memos. The panel also manages the task prompts.
+- **AI polish & tags — two ways to use it**:
+  - **Memos AI panel**: pick memo entries from the sync block in the side panel, then **generate tags** or **polish the text** for them (at most 3 requests in flight; as soon as any one finishes the next is sent). When all are done a review dialog opens (all tags ticked by default; edit / delete / add), then write to the note or write + push to Memos. The panel also manages the task prompts.
+  - **When pushing a new note**: if AI is enabled, pushing a note that has no sync block yet first asks whether to let AI **polish the text** and/or **generate tags** before it is pushed — tick the options you want and push with AI, or push as-is. Generated tags are placed in front of the note body.
 
 ## Features in detail
 
@@ -68,17 +70,65 @@ First enable **AI cleanup** in *Settings → Memos Notes Sync → AI cleanup* an
 Run **Open the Memos AI panel** from the command palette to open the right-side Memos AI panel:
 
 - **AI: generate tags / polish (current note)**: lists the memo entries inside the current note's sync block (multi-select). Only the entry text **inside the sync block** is sent to the AI — never the rest of the note.
-  - **Generate tags**: tag candidates for the selected entries; **Polish text**: rewrites the selected entries.
+  - **Generate tags**: the AI reads only the entry text and returns 2–5 hashtags (e.g. `#work #meeting`) — it does not rewrite the body, and only the tag line is changed. **Polish text**: rewrites the selected entries in place (typos, duplicates, structure, Markdown), keeping the original meaning and leaving attachments untouched.
   - With multiple entries, calls run **concurrently — at most 3 requests in flight**: as soon as any request finishes the next one is sent, until all are done.
   - **After all finish** a review dialog opens: all generated tags are ticked by default, one tag list per entry (titled with the memo id + creation time); you can untick, edit or delete generated tags, or add your own.
   - The dialog must be closed by hand (clicking the backdrop does not dismiss it). **Confirm (write locally)** overwrites the tag position of the entry with that memoId; **Confirm and push** also pushes each memo entry **separately** to Memos (multiple entries in one note are pushed individually).
+  - **Tags are placed at the start of each entry, before the body** — the `#tag` line sits right after the time prefix, separated from the text by a blank line. Writing new tags replaces the previous tag line (at the start, or a legacy one at the end), so tags never stack up; the body, images and the `%%memos-id%%` line stay untouched:
+
+    ```markdown
+    <!-- MEMOS-SYNC-START -->
+    - **09:30** #testing
+
+    First memo of the day.
+    %%memos-id:5Zr5CQc5FRRHeKUufDhAC7%%
+    - **14:05** #photo
+
+    Second memo, with an image.
+    ![photo](Attachments/photo.png)
+    %%memos-id:ssa23232324HeKUufDhAC7%%
+    <!-- MEMOS-SYNC-END -->
+    ```
   - “Polish text” uses the same review flow (edit the polished text before confirming).
 - **Toolbar**: **Refresh** (re-read the note's memo entry list), **Clear call log** (clear this session's AI call records).
 - **Prompt management**: folded by default; expands to show the system prompt of the current function (generate tags / polish) — the default or the one saved in settings. You can edit it: by default the edit applies to this panel only (**no overwrite**; lost when the panel is reopened). **Overwrite settings prompt** saves it to settings; **Roll back to default prompt** restores the built-in default.
 - **AI call log**: prompt / response, duration and model of every call, with cancel / undo / retry / push-to-Memos actions (session only, never written into notes).
 
-The command palette also has **AI: tidy a memo entry in this note**: pick one memo entry and choose Polish the text / Generate tags / Polish + tags.
-When pushing a brand-new note without a sync block yet, you can also ask AI to polish or tag it first.
+#### AI when pushing a new note
+
+Pushing a note that has **no sync block yet** (a brand-new note) runs through an optional AI step — no need to open the panel:
+
+1. With AI enabled, the push shows an **“AI for this new note?”** dialog with two checkboxes: **Polish the text** and **Generate tags**.
+2. Tick either or both, then click **Push with AI** — or click **Push as-is** to skip AI entirely.
+3. The AI rewrites the note body (polish) and/or prepends a `#tag #tag` line at the top of the body (tags), and the result is pushed to Memos as a single memo. The note is wrapped in a new sync block with the `%%memos-id%%`.
+
+Tags generated on push are placed **in front of the note body**, separated by a blank line — the same position as the panel's tag writing:
+
+```markdown
+<!-- MEMOS-SYNC-START -->
+#testing #photo
+
+First memo of the day.
+%%memos-id:5Zr5CQc5FRRHeKUufDhAC7%%
+<!-- MEMOS-SYNC-END -->
+```
+
+> AI never runs automatically on pull — it is only invoked from the panel, the command below, or this new-note push prompt.
+
+#### Other entry points
+
+The command palette also has **AI: tidy a memo entry in this note**: pick one memo entry and choose Polish the text / Generate tags / Polish + tags. (The *Polish + tags* task asks the AI to put the tags at the start of the entry too.)
+
+#### What the AI can do
+
+- **Generate tags for several memos at once** — tick entries in the panel, get 2–5 tags per entry, adjust them in the review dialog, then apply.
+- **Polish / tidy the wording** of one or many entries — the AI fixes typos, merges duplicates, improves structure with Markdown, while staying faithful to the original meaning and keeping links, attachments, code blocks and existing tags.
+- **Use AI while pushing a new note** — when pushing a brand-new note (no sync block yet), choose **Polish the text** and/or **Generate tags** in the push dialog and push with AI, or push as-is. Tags land at the top of the body.
+- **Polish + tags in one go** — tidy the text and add tags at the top of the entry (command palette → *AI: tidy a memo entry in this note*, or the new-note push prompt).
+- **Review before writing** — nothing is written until you confirm; you can edit the text, untick / delete / add tags, then write locally or write + push to Memos.
+- **Push-friendly tags** — tags stay part of the memo content, so the tagged entry can be pushed to Memos and shows up with its tags there.
+- **Customisable prompts** — per-task system prompts (tags / polish) with settings persistence, or one-off edits in the panel; the built-in defaults can be restored any time.
+- **Full call log** — inspect each request's system prompt, user prompt and raw response, with retry / undo / push.
 
 ## Installation
 

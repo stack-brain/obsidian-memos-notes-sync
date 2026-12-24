@@ -925,10 +925,10 @@ export function buildDefaultAiPrompt(flags: AiPromptFlags, language: 'zh' | 'en'
     out.push(`- ${w}`);
   }
   if (flags.autoSummary) out.push(zh ? '- 在开头用 1-2 句话概括核心内容，原文不足 50 字可省略' : '- Open with a 1-2 sentence summary; skip when under 50 chars');
-  if (flags.autoTags) out.push(zh ? '- 在末尾提取 2-5 个最能代表内容的标签，写成 #标签' : '- End with 2-5 tags that best describe the content, as #tag');
+  if (flags.autoTags) out.push(zh ? '- 在开头提取 2-5 个最能代表内容的标签，写成 #标签' : '- Start with 2-5 tags that best describe the content, as #tag');
   out.push('', zh ? '## 输出要求' : '## Output');
   out.push(zh ? '- 只输出整理后的 Markdown 正文，不要附带解释' : '- Output only the cleaned-up Markdown body, no commentary');
-  if (flags.autoTags) out.push(zh ? '- 标签放在最后，与正文之间空一行' : '- Put tags last, separated from the body by a blank line');
+  if (flags.autoTags) out.push(zh ? '- 标签放在最前面，与正文之间空一行' : '- Put tags first, separated from the body by a blank line');
   return out.join('\n');
 }
 
@@ -1158,8 +1158,8 @@ export function defaultAiTaskPrompt(kind: AiTaskKind, language: 'zh' | 'en' = 'z
 /** Extra instruction appended to the polish prompt for the "both" task. */
 function bothTagsInstruction(language: 'zh' | 'en'): string {
   return language === 'zh'
-    ? '另外：在整理后的内容末尾另起一行，用 #标签 形式追加 2-5 个标签。'
-    : 'Also: after the tidied body, append 2-5 tags as #tag on a new line.';
+    ? '另外：在整理后的内容最前面另起一行，用 #标签 形式写上 2-5 个标签，与正文之间空一行。'
+    : 'Also: put 2-5 tags as #tag on a new line at the very start, before the tidied body, separated from it by a blank line.';
 }
 
 /**
@@ -1189,13 +1189,14 @@ export function looksLikeTagLine(text: string): boolean {
   return tokens.length > 0 && tokens.every((tok) => /^#[^\s#]+$/.test(tok));
 }
 
-/** Append a tag line to a memo body, skipping tags already present. */
+/** Put a tag line in FRONT of a memo body, skipping tags already present. */
 export function appendTagsToBody(body: string, tagLine: string): string {
   const incoming = (tagLine || '').match(/#[^\s#]+/g) || [];
   const existing = new Set((body || '').match(/#[^\s#]+/g) || []);
   const fresh = incoming.filter((t) => !existing.has(t));
   if (fresh.length === 0) return body;
-  return `${(body || '').replace(/\s+$/, '')}\n\n${fresh.join(' ')}`;
+  const base = (body || '').replace(/^\s+/, '');
+  return base ? `${fresh.join(' ')}\n\n${base}` : fresh.join(' ');
 }
 
 /**
@@ -1250,10 +1251,23 @@ export function formatTagLine(tags: string[]): string {
 const TAG_ONLY_LINE_RE = /^\s*(?:#[^\s#]+\s*)+$/;
 
 /**
- * Strip every trailing line that is ONLY hashtags from a memo body. This is the
- * "tag position" of the entry (what appendTagsToBody wrote / what an earlier
+ * Strip every leading line that is ONLY hashtags from a memo body. This is the
+ * "tag position" of the entry (what applyTagsToBody writes / what an earlier
  * AI round produced) — removed before a fresh tag line is written, so the new
  * tags OVERWRITE the old ones instead of stacking up.
+ */
+export function stripLeadingTagLines(body: string): string {
+  const lines = (body || '').split('\n');
+  let start = 0;
+  while (start < lines.length && lines[start].trim() === '') start++;
+  while (start < lines.length && TAG_ONLY_LINE_RE.test(lines[start])) start++;
+  return lines.slice(start).join('\n').replace(/^\s+/, '');
+}
+
+/**
+ * Strip every TRAILING line that is ONLY hashtags from a memo body (the old
+ * tag position used by earlier versions). Kept so tags written at the end by
+ * older builds are still recognised and replaced instead of stacking up.
  */
 export function stripTrailingTagLines(body: string): string {
   const lines = (body || '').split('\n');
@@ -1265,18 +1279,18 @@ export function stripTrailingTagLines(body: string): string {
 
 /**
  * OVERWRITE the tag position of a memo body with `tags`: strips any existing
- * trailing tag-only lines first, then appends the new tag line. `tags` empty
- * removes the tag lines (the body is returned without trailing tag lines).
+ * leading (and legacy trailing) tag-only lines first, then puts the new tag
+ * line in FRONT of the body. `tags` empty removes the tag lines.
  * Inline tags that live inside the sentence text are NOT touched.
  */
 export function applyTagsToBody(body: string, tags: string[]): string {
-  const base = stripTrailingTagLines(body);
+  const base = stripLeadingTagLines(stripTrailingTagLines(body));
   const line = formatTagLine(tags);
   if (!line) return base;
-  return base ? `${base}\n\n${line}` : line;
+  return base ? `${line}\n\n${base}` : line;
 }
 
-/** A hashtag that already appears in a body (inline or trailing), for the review UI. */
+/** A hashtag that already appears in a body (inline or tag line), for the review UI. */
 export function collectBodyTags(body: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
